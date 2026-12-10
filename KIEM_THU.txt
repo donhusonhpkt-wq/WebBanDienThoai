@@ -1,0 +1,5 @@
+Photo Edition
+- npm test: 3/3 bộ kiểm thử API đạt.
+- Chromium qua cầu nối API: luồng mua hàng, quản trị, phân trang, phóng to, mobile, không ghi nhận lỗi JS trong các luồng đã chạy.
+- Trình duyệt kiểm thử ngắt kết nối nguồn ảnh bên ngoài. Chưa tải được ảnh gốc vào bộ nhớ ảnh. Không xác nhận hiển thị ảnh thật trên máy người dùng.
+- Danh sách 30 model có nguồn ảnh tham khảo riêng, chưa đầy đủ ảnh cho 90 biến thể. Không sử dụng hình AI làm ảnh đúng model.

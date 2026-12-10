@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+data/
+.vercel/
+*.db
+*.db-wal
+*.db-shm

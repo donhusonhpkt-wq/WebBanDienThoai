@@ -1,0 +1,35 @@
+
+> phonehub-professional@5.0.0 test
+> node --test test.js test-extra.js test-final.js
+
+TAP version 13
+# Subtest: PhoneHub 3.0: địa chỉ, phân quyền kho, phiếu nhập/IMEI, vận chuyển, thu đổi, phân tích
+ok 1 - PhoneHub 3.0: địa chỉ, phân quyền kho, phiếu nhập/IMEI, vận chuyển, thu đổi, phân tích
+  ---
+  duration_ms: 789.007321
+  type: 'test'
+  ...
+# Subtest: V4: dữ liệu mẫu, kho/IMEI, đơn hàng và hết hạn Flash Sale
+ok 2 - V4: dữ liệu mẫu, kho/IMEI, đơn hàng và hết hạn Flash Sale
+  ---
+  duration_ms: 1191.822551
+  type: 'test'
+  ...
+# Subtest: Luồng mua hàng, xác thực, phân quyền, tồn kho, đơn hàng, đánh giá và quản trị
+ok 3 - Luồng mua hàng, xác thực, phân quyền, tồn kho, đơn hàng, đánh giá và quản trị
+  ---
+  duration_ms: 1050.251173
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1263.586092
+
+Kiểm tra ảnh: 0/30 model có tệp ảnh cục bộ; CDN không truy cập được.
+Kiểm tra UI: Chromium chặn URL cục bộ; chưa xác nhận giao diện.

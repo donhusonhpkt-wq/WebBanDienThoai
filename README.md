@@ -89,6 +89,16 @@ Các lệnh CLI sau triển khai trực tiếp từ máy lên Vercel. `vercel.js
 
 Nếu dùng luồng GitHub sau này, hãy push khi bạn đã xác nhận, rồi vào **Add New → Project** trên Vercel để import repository, chọn thư mục gốc của PhoneHub và cấu hình cùng các biến trên.
 
+## 6. Bật tài khoản trải nghiệm trên một bản demo riêng
+
+1. Dùng **cơ sở dữ liệu Neon trống dành riêng cho demo**, trong project riêng hoặc với role SQL dành riêng không có quyền đọc hay ghi các bảng thật. Chọn URL pooled và direct của database demo. Branch tạo từ cơ sở dữ liệu thật có thể chứa bản sao dữ liệu gốc.
+2. Trong `.env` của bản demo, đặt `PH_PUBLIC_DEMO=1`, URL pooled trong `PH_DEMO_DATABASE_URL` và URL direct trong `PH_DEMO_DATABASE_URL_UNPOOLED`. Đặt ba mật khẩu khác nhau, dài 12–128 ký tự, trong `PH_PUBLIC_DEMO_CUSTOMER_PASSWORD`, `PH_PUBLIC_DEMO_WAREHOUSE_PASSWORD` và `PH_PUBLIC_DEMO_ADMIN_PASSWORD`. Đây là mật khẩu công khai dành cho bản trải nghiệm và cần khác mật khẩu của các tài khoản thật.
+3. Chạy `npm.cmd run db:init-demo`. Lệnh chỉ tạo dữ liệu giả lập trên cơ sở dữ liệu trống hoặc đồng bộ mật khẩu trên cơ sở dữ liệu đã được đánh dấu demo. Các tài khoản riêng có đuôi `@phonehub.demo.test`. Bản demo kiểm tra email, vai trò và mật khẩu với PostgreSQL trước khi hiển thị thẻ đăng nhập.
+4. Tạo **project Vercel riêng** cho demo. Thêm `PH_PUBLIC_DEMO=1`, URL pooled `PH_DEMO_DATABASE_URL` và ba biến mật khẩu demo vào môi trường cần triển khai. Các URL direct và biến mật khẩu Admin thật chỉ cần ở nơi thiết lập tương ứng. Giữ `PH_PUBLIC_DEMO=0` hoặc để trống ở project chính.
+5. Mở trang đăng nhập của bản demo và thử nút **Sao chép** và **Đăng nhập nhanh** cho cả ba vai trò. Quản trị viên và nhân viên kho trải nghiệm có quyền xem giới hạn. Bản demo chặn thay đổi quyền, ghi dữ liệu quản trị và truy cập hộp thư hỗ trợ/liên hệ của Admin. Admin chỉ được đọc đơn hàng và tài khoản mẫu tạo lúc khởi tạo.
+
+Nếu lưu cấu hình demo trong `.env.demo.local` để giữ riêng với `.env` của trang chính, dùng `node --env-file=.env.demo.local database-setup.js init-demo` để khởi tạo và `node --env-file=.env.demo.local start.js` để chạy bản demo cục bộ.
+
 ## Cấu trúc
 
 - `server.js` cung cấp Express app cho Vercel. `start.js` chạy máy chủ cục bộ.

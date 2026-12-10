@@ -1,7 +1,7 @@
 // Dữ liệu giả lập, không phải thông tin sản phẩm hoặc giao dịch đã xác minh.
 import { readFileSync } from 'node:fs';
 const imageRefs = JSON.parse(readFileSync(new URL('./IMAGE_SOURCES.json', import.meta.url), 'utf8'));
-export async function demoData({ q, one, run, hash, adminEmail }) {
+export async function demoData({ q, one, run, hash, adminEmail, customerEmail }) {
   if (process.env.PH_DEMO === '0' || (await one("SELECT value FROM settings WHERE key='demo_v4'"))) return;
   const catalog = [
     ['iPhone 16', 'Apple', '6.1 inch OLED', 'A18', '48 MP + 12 MP', '3561 mAh', '#79aab1', 18990000, '128GB'],
@@ -300,7 +300,7 @@ export async function demoData({ q, one, run, hash, adminEmail }) {
   for (let i = 0; i < 48; i++) {
     let u =
         i % 12 === 0
-          ? (await one("SELECT id FROM users WHERE email='demo@phonehub.vn'")).id
+          ? (await one('SELECT id FROM users WHERE email=$1', customerEmail)).id
           : demoUsers[i % 8],
       v = variants[(i * 13) % variants.length],
       status =
@@ -382,7 +382,7 @@ export async function demoData({ q, one, run, hash, adminEmail }) {
         created
       );
   }
-  const user = (await one("SELECT id FROM users WHERE email='demo@phonehub.vn'")).id;
+  const user = (await one('SELECT id FROM users WHERE email=$1', customerEmail)).id;
   await run(
     'INSERT INTO addresses(user_id,name,phone,city,address) VALUES($1,$2,$3,$4,$5)',
     user,

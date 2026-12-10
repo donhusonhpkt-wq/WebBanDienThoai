@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { q, one, run, tx } from './db.js';
 import { hashPassword as hash, matchesPassword as match, validEmail } from './passwords.js';
 import { advanced } from './advanced.js';
+import { isSharedDemoAccount, publicDemo, requireDatabaseMode, verifiedDemoCredentials } from './public-demo.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -81,8 +82,9 @@ async function products(admin = false) {
 }
 
 async function orders(user) {
-  const filter = user.role === 'admin' ? '' : ' WHERE o.user_id=$1';
-  const params = filter ? [user.id] : [];
+  const limits = user.role === 'admin' ? await requireDatabaseMode() : null;
+  const filter = limits ? ' WHERE o.id<=$1' : user.role === 'admin' ? '' : ' WHERE o.user_id=$1';
+  const params = filter ? [limits ? limits.lastOrderId : user.id] : [];
   const rows = await q('SELECT o.* FROM orders o' + filter + ' ORDER BY o.id DESC', ...params);
   const items = await q(
     'SELECT i.* FROM order_items i JOIN orders o ON o.id=i.order_id' + filter + ' ORDER BY i.variant_id',
@@ -98,7 +100,7 @@ async function orders(user) {
     ...order,
     items: items
       .filter((item) => item.order_id === order.id)
-      .map(({ cost, ...item }) => (filter ? item : { ...item, cost })),
+      .map(({ cost, ...item }) => (user.role === 'admin' ? { ...item, cost } : item)),
     history: history.filter((event) => event.order_id === order.id).map(({ order_id, ...event }) => event)
   }));
 }
@@ -139,6 +141,14 @@ async function quote(b) {
 }
 const api = async (req, res, p, b) => {
   let m = req.method;
+  if (p === '/api/demo/accounts' && m === 'GET') {
+    if (!publicDemo) err('Không tìm thấy API', 404);
+    try {
+      return await verifiedDemoCredentials();
+    } catch {
+      err('Tài khoản trải nghiệm đang được cấu hình.', 503);
+    }
+  }
   if (p === '/api/contact/info' && m === 'GET')
     return {
       address: process.env.PH_CONTACT_ADDRESS || 'Khu vực Lạch Tray, Hải Phòng, Việt Nam',
@@ -232,13 +242,15 @@ const api = async (req, res, p, b) => {
   if (p === '/api/profile' && m === 'POST') {
     let u = await need(req),
       name = String(b.name || '').trim();
+    if (isSharedDemoAccount(u.email)) err('Thông tin tài khoản trải nghiệm được giữ cố định.', 403);
     if (!name || name.length > 100) err('Họ tên không hợp lệ');
     await run('UPDATE users SET name=$1 WHERE id=$2', name, u.id);
     return { ok: true };
   }
   if (p === '/api/password' && m === 'POST') {
-    let u = await need(req),
-      row = await one('SELECT password FROM users WHERE id=$1', u.id);
+    const u = await need(req);
+    if (isSharedDemoAccount(u.email)) err('Mật khẩu tài khoản trải nghiệm được giữ cố định.', 403);
+    const row = await one('SELECT password FROM users WHERE id=$1', u.id);
     if (typeof b.current !== 'string' || !match(b.current, row.password)) err('Mật khẩu hiện tại không đúng');
     if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 128)
       err('Mật khẩu mới từ 8–128 ký tự');
@@ -247,6 +259,7 @@ const api = async (req, res, p, b) => {
   }
   if (p === '/api/tickets' && m === 'GET') {
     let u = await need(req);
+    if (publicDemo && u.role === 'admin') err('Hộp thư hỗ trợ được ẩn trong bản trải nghiệm.', 403);
     return await q(
       'SELECT t.*,u.name FROM tickets t JOIN users u ON u.id=t.user_id ' +
         (u.role === 'admin' ? '' : 'WHERE t.user_id=$1 ') +
@@ -469,7 +482,13 @@ const api = async (req, res, p, b) => {
   if (p.startsWith('/api/admin/')) {
     await need(req, true);
     if (p === '/api/admin/products' && m === 'GET') return products(true);
-    if (p === '/api/admin/users' && m === 'GET') return await q('SELECT id,name,email,role FROM users');
+    if (p === '/api/admin/users' && m === 'GET') {
+      if (publicDemo) {
+        const { lastUserId } = await requireDatabaseMode();
+        return q('SELECT id,name,email,role FROM users WHERE id<=$1 ORDER BY id', lastUserId);
+      }
+      return q('SELECT id,name,email,role FROM users');
+    }
     if (p === '/api/admin/coupons' && m === 'GET') return await q('SELECT * FROM coupons');
     if (p === '/api/admin/stock' && m === 'GET')
       return await q(
@@ -587,6 +606,17 @@ app.use(async (req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   try {
+    await requireDatabaseMode().catch(() => err('Cơ sở dữ liệu của môi trường chưa sẵn sàng.', 503));
+    if (publicDemo) {
+      const advancedRead = ['analytics', 'banners', 'suppliers', 'receipts', 'imeis'];
+      const protectedPath = p.startsWith('/api/admin/contacts') || p.startsWith('/api/extra/reset-') ||
+        (p.startsWith('/api/extra/admin/') &&
+          (req.method !== 'GET' || !advancedRead.some(key => p === '/api/extra/admin/' + key)));
+      if (protectedPath || (req.method === 'POST' &&
+          (p.startsWith('/api/admin/') || /^\/api\/(orders\/\d+\/status|tickets\/\d+)$/.test(p)))) {
+        err('Thao tác này bị giới hạn trong bản trải nghiệm.', 403);
+      }
+    }
     const b = req.method === 'POST' ? await body(req) : {};
     const execute = async () => {
       const value = await api(req, res, p, b);

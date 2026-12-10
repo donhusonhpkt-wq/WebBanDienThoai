@@ -78,14 +78,20 @@ export async function testDatabase(t, options = {}) {
     PH_DEMO_PASSWORD: testAccounts.customer.password,
     PH_WAREHOUSE_PASSWORD: testAccounts.warehouse.password,
     PH_DEMO: options.demo ? '1' : '0',
+    PH_PUBLIC_DEMO: options.publicDemo ? '1' : '0',
+    PH_DEMO_DATABASE_URL: url,
+    PH_DEMO_DATABASE_URL_UNPOOLED: url,
+    PH_PUBLIC_DEMO_CUSTOMER_PASSWORD: 'Temporary public buyer secret!',
+    PH_PUBLIC_DEMO_WAREHOUSE_PASSWORD: 'Temporary public warehouse secret!',
+    PH_PUBLIC_DEMO_ADMIN_PASSWORD: 'Temporary public admin secret!',
     RESEND_API_KEY: '',
     PH_RESET_FROM: '',
     PH_RESET_SECRET: '',
     PH_RESET_LOG: options.resetLog ? '1' : '0',
     PORT: String(await freePort())
   };
-  function launch(args) {
-    const child = spawn(process.execPath, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  function launch(args, overrides) {
+    const child = spawn(process.execPath, args, { env: { ...env, ...overrides }, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
     child.stdout.on('data', (data) => {
       output += data;
@@ -105,12 +111,14 @@ export async function testDatabase(t, options = {}) {
     return output();
   }
 
-  async function start() {
-    const { child, output } = launch(['start.js']);
+  async function start(overrides, expectedStatus = 200) {
+    const { child, output } = launch(['start.js'], overrides);
     const origin = 'http://127.0.0.1:' + env.PORT;
     for (let attempt = 0; attempt < 100; attempt++) {
       try {
-        if ((await fetch(origin + '/api/products')).ok)
+        const response = await fetch(origin + '/api/products');
+        await response.text();
+        if (response.status === expectedStatus)
           return { origin, base: origin + '/api/', child, output };
       } catch {}
       if (child.exitCode !== null) break;

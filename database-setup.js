@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { closeDatabase, configureDatabase, one, run, tx } from './db.js';
 import { seedDatabase } from './seed.js';
-import { accountConfig, disabledPassword } from './passwords.js';
+import { accountConfig, disabledPassword, hashPassword, matchesPassword } from './passwords.js';
+import { configuredDemoAccounts, demoMarker, publicDemo } from './public-demo.js';
 
 // Parents precede their dependent tables. Sessions and recovery codes are intentionally omitted.
 const tables = [
@@ -45,6 +46,9 @@ async function requireEmpty() {
 async function initialize() {
   return tx(async () => {
     await run(await readFile(schema, 'utf8'));
+    if (await one('SELECT value FROM settings WHERE key=$1', demoMarker)) {
+      throw new Error('Cơ sở dữ liệu này dành riêng cho demo.');
+    }
     if (await one("SELECT value FROM settings WHERE key IN ('phonehub_seed_v1','sqlite_import_v1')")) {
       return 'Cơ sở dữ liệu PhoneHub đã được thiết lập.';
     }
@@ -52,6 +56,29 @@ async function initialize() {
     await seedDatabase();
     await run("INSERT INTO settings VALUES('phonehub_seed_v1','1')");
     return 'Đã khởi tạo dữ liệu mẫu và tài khoản quản trị.';
+  });
+}
+
+async function initializePublicDemo() {
+  const accounts = configuredDemoAccounts();
+  return tx(async () => {
+    await run(await readFile(schema, 'utf8'));
+    if (await one('SELECT value FROM settings WHERE key=$1', demoMarker)) {
+      for (const { email, password, role } of accounts) {
+        const stored = await one('SELECT id,role,password FROM users WHERE email=$1', email);
+        if (stored?.role !== role) throw new Error('Vai trò tài khoản demo không hợp lệ.');
+        if (matchesPassword(password, stored.password)) continue;
+        await run('UPDATE users SET password=$1 WHERE id=$2', hashPassword(password), stored.id);
+        await run('DELETE FROM sessions WHERE user_id=$1', stored.id);
+      }
+      return 'Đã đồng bộ mật khẩu tài khoản trải nghiệm.';
+    }
+    await requireEmpty();
+    process.env.PH_DEMO = '1';
+    await seedDatabase(accounts.map(({ password, ...account }) => ({ ...account, hash: hashPassword(password) })));
+    const limits = await one('SELECT (SELECT max(id) FROM users) AS "lastUserId", (SELECT max(id) FROM orders) AS "lastOrderId"');
+    await run('INSERT INTO settings VALUES($1,$2)', demoMarker, JSON.stringify(limits));
+    return 'Đã tạo dữ liệu giả lập và ba tài khoản trải nghiệm.';
   });
 }
 
@@ -130,10 +157,13 @@ async function importDatabase(sourcePath) {
 
 try {
   const [action, source] = process.argv.slice(2);
-  if (action !== 'init' && action !== 'import-sqlite')
-    throw new Error('Dùng npm run db:init hoặc npm run db:import-sqlite.');
-  configureDatabase(process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL);
-  console.log(await (action === 'init' ? initialize() : importDatabase(source || defaultSource)));
+  if (!['init', 'init-demo', 'import-sqlite'].includes(action))
+    throw new Error('Dùng npm run db:init, npm run db:init-demo hoặc npm run db:import-sqlite.');
+  if ((action === 'init-demo') !== publicDemo) throw new Error('Kiểm tra PH_PUBLIC_DEMO trước khi thiết lập.');
+  configureDatabase(publicDemo
+    ? process.env.PH_DEMO_DATABASE_URL_UNPOOLED || process.env.PH_DEMO_DATABASE_URL
+    : process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL);
+  console.log(await (action === 'init-demo' ? initializePublicDemo() : action === 'init' ? initialize() : importDatabase(source || defaultSource)));
 } catch (error) {
   if (error.code || error instanceof TypeError) {
     console.error(

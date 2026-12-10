@@ -2,8 +2,7 @@ import { demoData } from './demo-data.js';
 import { hashPassword, accountConfig } from './passwords.js';
 import { one, run, q } from './db.js';
 
-export async function seedDatabase() {
-  const accounts = accountConfig();
+export async function seedDatabase(accounts = accountConfig()) {
   for (const account of accounts) {
     await run(
       'INSERT INTO users(name,email,password,role) VALUES($1,$2,$3,$4) ON CONFLICT(email) DO NOTHING',
@@ -233,5 +232,9 @@ export async function seedDatabase() {
       'supplier@example.test'
     );
   }
-  await demoData({ q, one, run, hash: hashPassword, adminEmail: accounts[0].email });
+  await demoData({
+    q, one, run, hash: hashPassword,
+    adminEmail: accounts.find(account => account.role === 'admin').email,
+    customerEmail: accounts.find(account => account.role === 'customer').email
+  });
 }

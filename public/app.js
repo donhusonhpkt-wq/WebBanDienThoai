@@ -15,7 +15,125 @@ function variantArt(p,v){const colors={'Đen':'#424b5a','Xanh':'#8faeb6','Tím':
 function detail(id){let p=products.find(p=>p.id===id);if(!p||!p.variants.length)return empty('Không tìm thấy sản phẩm');let v=p.variants.find(v=>v.id===sel[id])||p.variants[0];return `<main class="wrap page"><div class="crumb"><a href="#home">Trang chủ</a> / <a href="#shop">Điện thoại</a> / ${esc(p.name)}</div><div class="detail-grid"><div class="panel gallery"><span class="sale-badge">${esc(p.tag)}</span>${phone(variantArt(p,v),true)}<div class="thumbs">${p.variants.map(x=>`<button data-act="select:${p.id}:${x.id}" class="${v.id===x.id?'selected':''}">${phone(variantArt(p,x))}<small>${esc(x.color)}</small></button>`).join('')}</div><div class="benefits mini"><div>${icon('shield')} Chính hãng</div><div>${icon('truck')} Giao nhanh</div></div></div><div class="panel detail-info"><span class="brand-label">${esc(p.brand)} / Smartphone</span><h1>${esc(p.name)}</h1><p class="muted">${esc(p.description)}</p><div class="prices"><strong>${fmt(v.price)}</strong><del>${fmt(v.old_price)}</del></div><p class="stock ${v.stock?'':'out'}">${v.stock?'● Còn '+v.stock+' sản phẩm':'Hết hàng'}</p><h4>Phiên bản / màu sắc</h4><div class="variants">${p.variants.map(x=>`<button class="${x.id===v.id?'selected':''}" data-act="select:${id}:${x.id}"><b>${esc(x.storage)} · ${esc(x.color)}</b><small>${fmt(x.price)}</small></button>`).join('')}</div><div class="installment"><b>Tham khảo trả góp 0% (mô phỏng)</b><div><label>Trả trước</label><select id="down-payment"><option value="0.3">30%</option><option value="0.5">50%</option></select><label>Kỳ hạn</label><select id="term"><option value="6">6 tháng</option><option value="12">12 tháng</option></select></div><p data-price="${v.price}" id="monthly">${fmt(Math.ceil(v.price*.7/6))}/tháng</p><small>Chỉ là phép tính tham khảo, không phải khoản vay thực tế.</small></div><div class="dealbox"><b>🎁 Ưu đãi khi mua online</b><p>Giảm 5% với mã PHONE5 cho đơn từ 5 triệu.<br>Miễn phí giao hàng theo giá trị đơn hàng.</p></div><div class="actions">${v.stock?btn('Mua ngay','buy:'+v.id):'<button disabled>Hết hàng</button>'}${v.stock?btn(icon('cart')+' Thêm vào giỏ','add:'+v.id,'outline'):''}${btn(icon('heart'),'fav:'+id,'outline iconbtn')}</div></div></div><div class="detail-perks"><a href="#support">${icon('shield')}<b>Hỗ trợ bảo hành</b><small>Gửi yêu cầu sau khi nhận hàng</small></a><a href="#compare">${icon('compare')}<b>So sánh sản phẩm</b><small>Đối chiếu cấu hình chi tiết</small></a><a href="#support">${icon('head')}<b>Tư vấn chọn máy</b><small>Liên hệ qua trung tâm hỗ trợ</small></a></div><div class="detail-grid lower"><section class="panel"><h2>Thông số kỹ thuật</h2><table>${[['Màn hình',p.screen],['Vi xử lý',p.chip],['Camera sau',p.camera],['Pin',p.battery],['Bộ nhớ',v.storage],['Màu sắc',v.color]].map(([k,t])=>`<tr><td>${k}</td><td>${esc(t)}</td></tr>`).join('')}</table></section><section class="panel"><h2>Đánh giá sản phẩm (${p.reviews.length})</h2>${p.reviews.map(r=>`<div class="review"><b>${esc(r.name)}</b><span class="rating">${'★'.repeat(r.rating)}</span><p>${esc(r.comment)}</p></div>`).join('')||'<p class="muted">Chưa có đánh giá.</p>'}<form id="review" data-id="${id}"><label>Đánh giá của bạn (sau khi nhận hàng)</label><select name="rating">${[5,4,3,2,1].map(n=>`<option value="${n}">${n} sao</option>`).join('')}</select><textarea name="comment" required placeholder="Chia sẻ trải nghiệm..."></textarea><button class="primary">Gửi đánh giá</button></form></section></div></main>`}
 function empty(t){return `<main class="wrap page"><div class="panel empty"><div class="empty-icon">${icon('box')}</div><h2>${t}</h2><a class="primary" href="#shop">Khám phá sản phẩm</a></div></main>`}
 function cartPage(checkout=false){let items=cart.map(i=>({...i,v:variant(i.id)})).filter(i=>i.v),total=items.reduce((s,i)=>s+i.qty*i.v.price,0);if(!items.length)return empty('Giỏ hàng của bạn đang trống');return `<main class="wrap page"><div class="crumb">Trang chủ / Giỏ hàng ${checkout?' / Thanh toán':''}</div><h1>${checkout?'Thanh toán':'Giỏ hàng của bạn'}</h1><div class="cart-layout"><section class="panel"><h3>${checkout?'Thông tin nhận hàng':items.length+' sản phẩm trong giỏ'}</h3>${checkout?`<form id="checkout"><label>Họ tên người nhận</label><input name="name" required value="${esc(me?.name||'')}"><label>Số điện thoại</label><input name="phone" required pattern="0[0-9]{9}" placeholder="09xxxxxxxx"><label>Địa chỉ giao hàng</label><textarea name="address" required minlength="8" placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố"></textarea><label>Phương thức thanh toán</label><select name="payment"><option>COD</option><option>Chuyển khoản mô phỏng</option></select><p class="muted">Đây là giao dịch mô phỏng. Không yêu cầu chuyển tiền thật.</p><button class="primary">Xác nhận đặt hàng</button></form>`:items.map(i=>`<div class="cart-row">${phone(variantArt(i.v.p,i.v))}<div><a href="#product/${i.v.p.id}"><b>${esc(i.v.p.name)}</b></a><p class="muted">${esc(i.v.storage)} · ${esc(i.v.color)}</p><strong>${fmt(i.v.price)}</strong></div><div class="qty">${btn('−','qty:'+i.id+':-1','outline')}<b>${i.qty}</b>${btn('+','qty:'+i.id+':1','outline')}</div>${btn('Xóa','remove:'+i.id,'textbtn')}</div>`).join('')}</section><aside class="panel summary"><h3>Tóm tắt đơn hàng</h3><form id="coupon"><label>Mã khuyến mãi</label><div class="inline"><input name="coupon" placeholder="PHONE5" value="${esc(coupon)}"><button class="outline">Áp dụng</button></div></form><div class="sumline"><span>Tạm tính</span><b>${fmt(total)}</b></div><div class="sumline"><span>Giảm giá</span><b>${fmt(quote?.discount||0)}</b></div><div class="sumline"><span>Phí giao hàng</span><b>${fmt(quote?.shipping??(total>=5000000?0:30000))}</b></div><div class="sumline total"><span>Tổng cộng</span><strong>${fmt(quote?.total??total+(total>=5000000?0:30000))}</strong></div>${checkout?'<p class="muted">Kiểm tra thông tin trước khi xác nhận.</p>':btn('Tiến hành thanh toán','checkout','primary wide')}<a href="#shop" class="continue">Tiếp tục mua sắm</a></aside></div></main>`}
-function loginPage(register=false){return `<main class="wrap page"><div class="auth panel"><div class="logo-icon">${icon('user')}</div><h1>${register?'Tạo tài khoản':'Chào mừng trở lại'}</h1><p class="muted">${register?'Đăng ký để mua sắm và theo dõi đơn hàng.':'Đăng nhập vào tài khoản PhoneHub của bạn.'}</p><form id="${register?'register':'login'}">${register?'<label>Họ và tên</label><input name="name" required>':''}<label>Email</label><input name="email" type="email" required placeholder="you@example.com"><label>Mật khẩu</label><input name="password" type="password" required minlength="8"><button class="primary wide">${register?'Đăng ký':'Đăng nhập'}</button></form><p>${register?'Đã có tài khoản?':'Chưa có tài khoản?'} <a href="#${register?'login':'register'}">${register?'Đăng nhập':'Đăng ký ngay'}</a></p><div class="dealbox">Dùng email và mật khẩu của bạn để đăng nhập.</div></div></main>`}
+function loginPage(register = false) {
+  const showDemo = !register && store3.public_demo;
+  return `<main class="wrap page">
+    <div class="auth panel${showDemo ? ' auth--demo' : ''}">
+      <div class="logo-icon">${icon('user')}</div>
+      <h1>${register ? 'Tạo tài khoản' : 'Chào mừng trở lại'}</h1>
+      <p class="muted">${register ? 'Đăng ký để mua sắm và theo dõi đơn hàng.' : 'Đăng nhập vào tài khoản PhoneHub của bạn.'}</p>
+      <form id="${register ? 'register' : 'login'}">
+        ${register ? '<label for="auth-name">Họ và tên</label><input id="auth-name" name="name" autocomplete="name" required>' : ''}
+        <label for="auth-email">Email</label>
+        <input id="auth-email" name="email" type="email" autocomplete="username" required placeholder="you@example.com">
+        <label for="auth-password">Mật khẩu</label>
+        <input id="auth-password" name="password" type="password" autocomplete="${register ? 'new-password' : 'current-password'}" required minlength="8">
+        <button class="primary wide">${register ? 'Đăng ký' : 'Đăng nhập'}</button>
+      </form>
+      ${showDemo ? `<section class="demo-accounts" id="demo-accounts" aria-labelledby="demo-accounts-title">
+        <h2 id="demo-accounts-title">Tài khoản trải nghiệm hệ thống</h2>
+        <p class="muted">Dùng dữ liệu giả lập trong bản trải nghiệm. Vui lòng tránh nhập thông tin cá nhân.</p>
+        <div class="demo-accounts-grid"></div>
+        <p class="demo-accounts-status" role="status">Đang tải tài khoản trải nghiệm…</p>
+      </section>` : ''}
+      <p>${register ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'} <a href="#${register ? 'login' : 'register'}">${register ? 'Đăng nhập' : 'Đăng ký ngay'}</a></p>
+      ${store3.public_demo ? '' : '<p><a href="#reset">Quên mật khẩu?</a></p>'}
+      ${showDemo ? '' : '<div class="dealbox">Dùng email và mật khẩu của bạn để đăng nhập.</div>'}
+    </div>
+  </main>`;
+}
+
+const demoRoles = {
+  customer: { label: 'Khách hàng', icon: 'user', detail: 'Mua sắm và theo dõi đơn hàng' },
+  warehouse: { label: 'Nhân viên kho', icon: 'box', detail: 'Xem phiếu nhập và thiết bị' },
+  admin: { label: 'Quản trị viên demo', icon: 'shield', detail: 'Xem quản trị dữ liệu giả lập' }
+};
+
+async function copyDemoLogin(account) {
+  const text = `Email: ${account.email}\nMật khẩu: ${account.password}`;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const input = document.createElement('textarea');
+    input.className = 'demo-copy-helper';
+    input.value = text;
+    input.readOnly = true;
+    document.body.append(input);
+    const previousFocus = document.activeElement;
+    input.select();
+    try {
+      if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+    } finally {
+      input.remove();
+      previousFocus?.focus();
+    }
+  }
+}
+
+async function mountDemoAccounts() {
+  const section = $('#demo-accounts');
+  if (!section) return;
+  const status = section.querySelector('[role=status]');
+  try {
+    const accounts = await api('demo/accounts');
+    if (!section.isConnected) return;
+    section.querySelector('.demo-accounts-grid').innerHTML = accounts.map(({ role, email, password }) => {
+      const design = demoRoles[role];
+      return `<article class="demo-account demo-account--${esc(role)}">
+        <div class="demo-account-heading">
+          <span class="demo-account-icon">${icon(design.icon)}</span>
+          <div><h3>${design.label}</h3><p>${design.detail}</p></div>
+        </div>
+        <dl><dt>Email</dt><dd>${esc(email)}</dd><dt>Mật khẩu</dt><dd>${esc(password)}</dd></dl>
+        <div class="demo-account-actions">
+          <button type="button" class="demo-account-use" data-demo-use="${esc(role)}" aria-label="Đăng nhập nhanh với tài khoản ${design.label}">Đăng nhập nhanh</button>
+          <button type="button" class="demo-account-copy" data-demo-copy="${esc(role)}" aria-label="Sao chép thông tin đăng nhập ${design.label}">Sao chép</button>
+        </div>
+      </article>`;
+    }).join('');
+    status.textContent = '';
+    section.addEventListener('click', async event => {
+      const button = event.target.closest('[data-demo-use],[data-demo-copy]');
+      if (!button) return;
+      const role = button.dataset.demoUse ?? button.dataset.demoCopy;
+      const account = accounts.find(entry => entry.role === role);
+      const label = demoRoles[role].label;
+      if (button.dataset.demoUse) {
+        const form = $('#login');
+        const submit = form.querySelector('button');
+        if (submit.disabled) return;
+        form.elements.email.value = account.email;
+        form.elements.password.value = account.password;
+        status.textContent = '';
+        form.requestSubmit(submit);
+      } else {
+        try {
+          await copyDemoLogin(account);
+          status.textContent = 'Đã sao chép thông tin đăng nhập ' + label + '.';
+        } catch {
+          status.textContent = 'Trình duyệt chặn sao chép. Bạn có thể chọn email và mật khẩu để sao chép thủ công.';
+        }
+      }
+    });
+  } catch {
+    if (section.isConnected) status.textContent = 'Tài khoản trải nghiệm hiện chưa sẵn sàng.';
+  }
+}
+
+function restrictDemoControls() {
+  if (!store3.public_demo || !['admin', 'warehouse'].includes(me?.role)) return;
+  const tabs = ['contacts', 'support', 'roles', 'warranties', 'tradeins', 'audit', 'shipments'];
+  const controls = ['newproduct', 'editproduct', 'newvariant', 'editvariant', 'status', 'export'];
+  const area = $('.admin-layout');
+  if (!area) return;
+  area.querySelectorAll('[data-act]').forEach(element => {
+    const [action, tab] = element.dataset.act.split(':');
+    if (controls.includes(action) || (action === 'tab' && tabs.includes(tab))) element.remove();
+  });
+  area.querySelectorAll('form[data-extra], #coupon-form').forEach(form => form.remove());
+  area.querySelector('.admin-main h1')?.insertAdjacentHTML('afterend',
+    '<p class="muted">Chế độ trải nghiệm chỉ xem dữ liệu giả lập.</p>');
+}
 function comparePage(){let ps=products.filter(p=>compare.includes(p.id));return ps.length?`<main class="wrap page"><h1>So sánh điện thoại</h1><div class="panel scroll"><table class="compare-table"><tr><th>Thông tin</th>${ps.map(p=>`<th>${phone(p)}<a href="#product/${p.id}">${esc(p.name)}</a><p>${fmt(price(p))}</p>${btn('Bỏ chọn','compare:'+p.id,'outline')}</th>`).join('')}</tr>${[['Màn hình','screen'],['Vi xử lý','chip'],['Camera','camera'],['Pin','battery'],['Thương hiệu','brand']].map(([k,f])=>`<tr><th>${k}</th>${ps.map(p=>`<td>${esc(p[f])}</td>`).join('')}</tr>`).join('')}</table></div><a href="#shop" class="primary">Chọn thêm sản phẩm</a></main>`:empty('Chưa chọn điện thoại để so sánh')}
 let adminData={};function orderCards(os,admin=false){return os.map(o=>`<div class="order panel"><div class="order-head"><div><b>Đơn #PH${String(o.id).padStart(5,'0')}</b><small>${esc(o.created)}</small></div><span class="status">${esc(o.status)}</span></div>${o.items.map(i=>`<div class="sumline"><span>${esc(i.product_name)} · ${esc(i.variant_name)} × ${i.qty}</span><b>${fmt(i.price*i.qty)}</b></div>`).join('')}<p class="muted">${esc(o.name)} · ${esc(o.phone)} · ${esc(o.address)} · ${esc(o.payment)}</p><div class="sumline"><span>Tổng thanh toán</span><strong>${fmt(o.total)}</strong></div><div class="actions"><a class="outline" href="#order/${o.id}">Chi tiết đơn hàng</a>${(admin?({'Chờ xác nhận':['Đã xác nhận','Đã hủy'],'Đã xác nhận':['Đang giao','Đã hủy'],'Đang giao':['Hoàn thành']}[o.status]||[]):o.status==='Chờ xác nhận'?['Đã hủy']:[]).map(s=>btn(s,`status:${o.id}:${s}`,s==='Đã hủy'?'outline':'primary')).join('')}</div></div>`).join('')||'<div class="panel empty">Chưa có đơn hàng.</div>'}
 const orderStates=['Chờ xác nhận','Đã xác nhận','Đang giao','Hoàn thành','Đã hủy'];function orderList(os,admin=false){let selected=os.filter(o=>(!orderFilter||o.status===orderFilter)&&(!orderQuery||`PH${String(o.id).padStart(5,'0')} ${o.name} ${o.phone}`.toLowerCase().includes(orderQuery.toLowerCase())));return `<form id="order-filter" class="panel order-filter"><input name="q" placeholder="Tìm mã đơn, tên hoặc số điện thoại" value="${esc(orderQuery)}"><select name="status"><option value="">Tất cả trạng thái</option>${orderStates.map(x=>`<option ${orderFilter===x?'selected':''}>${x}</option>`).join('')}</select><button class="primary">Lọc đơn hàng</button></form>${orderCards(selected,admin)}`}
@@ -35,7 +153,7 @@ if(tab==='support')content=`<h2>Yêu cầu hỗ trợ</h2>${ticketCards(await ap
 if(tab==='customers')content=`<h2>Danh sách tài khoản</h2><div class="panel scroll"><table><tr><th>ID</th><th>Họ tên</th><th>Email</th><th>Vai trò</th><th>Số đơn</th></tr>${users.map(u=>`<tr><td>${u.id}</td><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td>${os.filter(o=>o.user_id===u.id).length}</td></tr>`).join('')}</table></div>`;
 if(tab==='coupons')content=`<h2>Chương trình khuyến mãi</h2><form id="coupon-form" class="panel editform">${field('Mã voucher (chữ in hoa)','code','PHONE5')}${field('Phần trăm giảm','percent',5,'number')}${field('Đơn tối thiểu','min_total',5000000,'number')}<label>Trạng thái</label><select name="active"><option value="1">Hoạt động</option><option value="0">Tắt</option></select><button class="primary">Lưu mã</button></form><div class="panel scroll"><table><tr><th>Mã</th><th>Giảm</th><th>Tối thiểu</th><th>Trạng thái</th></tr>${cs.map(c=>`<tr><td>${esc(c.code)}</td><td>${c.percent}%</td><td>${fmt(c.min_total)}</td><td>${c.active?'Hoạt động':'Tắt'}</td></tr>`).join('')}</table></div>`;
 return `<main class="admin-layout"><aside class="admin-nav"><div class="logo">phone<span>hub</span><small>ADMIN STUDIO</small></div>${nav.map(([k,t,i])=>`<button class="${tab===k?'active':''}" data-act="tab:${k}">${icon(i)} ${t}</button>`).join('')}<a href="#home">← Về cửa hàng</a>${btn('Đăng xuất','logout','outline')}</aside><div class="admin-main"><div class="section-title"><div><span class="overline">QUẢN TRỊ HỆ THỐNG</span><h1>${nav.find(n=>n[0]===tab)?.[1]}</h1></div><span class="pill">${esc(me.name)}</span></div>${content}</div></main>`}
-let sequence=0;async function render(){let n=++sequence,route=location.hash.slice(1)||'home',content;try{if(['reset','addresses','tradein'].includes(route))content=await extraPage(route);else if(route.startsWith('product/'))content=detail(Number(route.split('/')[1]));else if(route==='shop'||route==='deals')content=shop(route==='deals');else if(route==='cart'||route==='checkout'){if(route==='checkout'&&me)address3=await api('extra/addresses');content=route==='checkout'&&!me?loginPage():cartPage(route==='checkout');}else if(route==='login'||route==='register')content=loginPage(route==='register');else if(route==='account')content=await account();else if(route==='profile')content=profile();else if(route==='contact')content=await contactPage();else if(route==='support')content=await support();else if(route.startsWith('order/'))content=await orderDetail(Number(route.split('/')[1]));else if(route==='admin')content=await admin();else if(route==='favorites')content=`<main class="wrap page"><h1>Sản phẩm yêu thích</h1>${grid(products.filter(p=>fav.includes(p.id)))}</main>`;else if(route==='compare')content=comparePage();else content=home();if(n!==sequence)return;$('#app').innerHTML=route==='admin'&&['admin','warehouse'].includes(me?.role)?content:header()+content+footer();tickSale();enhanceUI(route)}catch(e){toast(e.message)}}
+let sequence=0;async function render(){let n=++sequence,route=location.hash.slice(1)||'home',content;try{if(['reset','addresses','tradein'].includes(route))content=await extraPage(route);else if(route.startsWith('product/'))content=detail(Number(route.split('/')[1]));else if(route==='shop'||route==='deals')content=shop(route==='deals');else if(route==='cart'||route==='checkout'){if(route==='checkout'&&me)address3=await api('extra/addresses');content=route==='checkout'&&!me?loginPage():cartPage(route==='checkout');}else if(route==='login'||route==='register')content=loginPage(route==='register');else if(route==='account')content=await account();else if(route==='profile')content=profile();else if(route==='contact')content=await contactPage();else if(route==='support')content=await support();else if(route.startsWith('order/'))content=await orderDetail(Number(route.split('/')[1]));else if(route==='admin')content=await admin();else if(route==='favorites')content=`<main class="wrap page"><h1>Sản phẩm yêu thích</h1>${grid(products.filter(p=>fav.includes(p.id)))}</main>`;else if(route==='compare')content=comparePage();else content=home();if(n!==sequence)return;$('#app').innerHTML=route==='admin'&&['admin','warehouse'].includes(me?.role)?content:header()+content+footer();tickSale();enhanceUI(route);restrictDemoControls();void mountDemoAccounts()}catch(e){toast(e.message)}}
 async function requote(){quote=null;if(cart.length){try{quote=await api('quote','POST',{items:cart,coupon})}catch(e){if(coupon){coupon='';toast(e.message)}}}}
 async function reload(){[products,me]=await Promise.all([api('products'),api('me')]);await render()}
 window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render()});document.addEventListener('click',async e=>{let el=e.target.closest('[data-act]');if(!el)return;e.preventDefault();let [a,x,y]=el.dataset.act.split(':');x=Number(x)||x;try{if(a==='page'){catalogPage=Number(x);render();window.scrollTo(0,0);return}if(['shop','brand','budget','clearfilter'].includes(a))catalogPage=1;if(a==='hero'){heroIndex=Number(x);render();return}if(a==='budget'){filter={q:'',brand:'',price:x,sort:'popular'};go('shop');return}if(a==='print'){window.print();return}if(a==='export'){let cell=v=>'"'+String(v).replace(/"/g,'""')+'"';let rows=[['Mã đơn','Ngày','Trạng thái','Tổng tiền'],...adminData.os.map(o=>[o.id,o.created,o.status,o.total])];let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='phonehub-don-hang.csv';a.click();URL.revokeObjectURL(a.href);return}if(a==='shop'){filter={q:'',brand:'',price:'',sort:'popular'};go('shop');return}if(a==='brand'){filter={q:'',brand:x,price:'',sort:'popular'};go('shop');return}if(a==='clearfilter'){filter={q:'',brand:'',price:'',sort:'popular'};render();return}if(a==='select'){sel[x]=Number(y);render();return}if(a==='fav'){fav=fav.includes(x)?fav.filter(i=>i!==x):[...fav,x];toast(fav.includes(x)?'Đã thêm yêu thích':'Đã bỏ yêu thích')}if(a==='compare'){if(!compare.includes(x)&&compare.length>=3)throw Error('Chỉ so sánh tối đa 3 sản phẩm');compare=compare.includes(x)?compare.filter(i=>i!==x):[...compare,x];toast('Đã cập nhật danh sách so sánh')}if(a==='add'||a==='buy'){let v=variant(x),i=cart.find(i=>i.id===x);if(!v||v.stock<=(i?.qty||0))throw Error('Không đủ hàng');if(i)i.qty++;else cart.push({id:x,qty:1});toast('Đã thêm vào giỏ hàng')}if(a==='qty'){let i=cart.find(i=>i.id===x),qty=i.qty+Number(y);if(qty<1)cart=cart.filter(i=>i.id!==x);else if(qty>variant(x).stock||qty>20)throw Error('Vượt số lượng có thể mua');else i.qty=qty}if(a==='remove')cart=cart.filter(i=>i.id!==x);if(['add','buy','qty','remove'].includes(a))await requote();persist();if(a==='buy'){go('cart');return}if(a==='checkout'){if(!me){toast('Vui lòng đăng nhập để đặt hàng');go('login')}else go('checkout');return}if(a==='logout'){await api('logout','POST',{});me=null;go('home');return}if(a==='copy'){await navigator.clipboard.writeText('PHONE5');toast('Đã sao chép mã PHONE5')}if(a==='status'){await api('orders/'+x+'/status','POST',{status:y});toast('Đã cập nhật đơn hàng');await reload();return}if(a==='tab'){tab=x;orderFilter='';orderQuery='';render();return}if(a==='newproduct'||a==='editproduct'){ $('#editor').innerHTML=productForm(a==='editproduct'?adminData.ps.find(p=>p.id===x):undefined);$('#editor').scrollIntoView({behavior:'smooth'});return}if(a==='newvariant'||a==='editvariant'){let p=adminData.ps.find(p=>p.id===x);$('#editor').innerHTML=variantForm(p,p.variants.find(v=>v.id===Number(y)));$('#editor').scrollIntoView({behavior:'smooth'});return}render()}catch(e){toast(e.message)}});
@@ -56,7 +174,6 @@ const oldHeader=header;header=function(){return oldHeader().replace('</form>','<
 const oldFooter=footer;footer=function(){return oldFooter()+`<nav class="mobile-bottom"><a href="#home">${icon('phone')}Trang chủ</a><a href="#shop">${icon('search')}Sản phẩm</a><a href="#cart">${icon('cart')}Giỏ hàng</a><a href="#account">${icon('user')}Tài khoản</a></nav>`};
 const oldDetail=detail;detail=function(id){if(products.some(p=>p.id===id)){recent3=[id,...recent3.filter(x=>x!==id)].slice(0,8);save('ph_recent',recent3)}let p=products.find(x=>x.id===id);if(!p)return oldDetail(id);let pics=store3.images.filter(x=>x.product_id===id);return oldDetail(id).replace('</main>',`<section class="section panel"><span class="overline">KHÁM PHÁ CHI TIẾT</span><h2>Trải nghiệm ${esc(p.name)}</h2><p>${esc(p.description)}</p><div class="feature-grid">${[['Màn hình',p.screen],['Hiệu năng',p.chip],['Nhiếp ảnh',p.camera],['Pin',p.battery]].map(([l,v])=>`<div><small>${l}</small><h3>${esc(v)}</h3></div>`).join('')}</div>${pics.length?`<div class="photo-grid">${pics.map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener"><img src="${esc(x.url)}" alt="${esc(p.name)}"></a>`).join('')}</div>`:''}<p class="muted">Thông số và hình ảnh trong bản demo cần được đối chiếu với nhà sản xuất trước khi kinh doanh.</p><a href="#tradein" class="outline">Thu cũ đổi mới</a></section><section class="section"><h2>Sản phẩm liên quan</h2>${grid(products.filter(x=>x.id!==id&&x.brand===p.brand).concat(products.filter(x=>x.id!==id&&x.brand!==p.brand)).slice(0,5))}</section></main>`)};
 const oldShop=shop;shop=function(deal){let orig=products;products=products.filter(p=>(!filter.storage||p.variants.some(v=>v.storage===filter.storage))&&(!filter.instock||p.variants.some(v=>v.stock>0))&&(!filter.screen||p.screen.toLowerCase().split(/\s+/).includes(filter.screen.toLowerCase())));let result=oldShop(deal);products=orig;return result.replace('<button class="primary">Áp dụng</button>',`<label>Dung lượng</label><select name="storage"><option value="">Tất cả</option>${['128GB','256GB','512GB','1TB'].map(x=>`<option ${filter.storage===x?'selected':''}>${x}</option>`).join('')}</select><label>Màn hình</label><select name="screen"><option value="">Tất cả</option>${['OLED','AMOLED','LCD'].map(x=>`<option ${filter.screen===x?'selected':''}>${x}</option>`).join('')}</select><label><input type="checkbox" name="instock" value="1" ${filter.instock?'checked':''} style="width:auto"> Chỉ sản phẩm còn hàng</label><button class="primary">Áp dụng</button>`)};
-const oldLogin=loginPage;loginPage=function(reg){return oldLogin(reg).replace('<div class="dealbox">','<p><a href="#reset">Quên mật khẩu?</a></p><div class="dealbox">')};
 const oldAccount=account;account=async function(){let a=await oldAccount();return a.replace('</aside>','<a href="#addresses">Sổ địa chỉ</a><a href="#tradein">Thu cũ đổi mới</a></aside>')};
 const oldCart=cartPage;cartPage=function(checkout){let html=oldCart(checkout);if(!checkout)return html;return html.replace('<form id="checkout">',`<div class="checkout-steps"><b>01 · Giỏ hàng</b><b>02 · Nhận hàng</b><span>03 · Hoàn tất</span></div><form id="checkout">${address3.length?pick('Chọn địa chỉ đã lưu','saved_address','<option value="">Nhập địa chỉ mới</option>'+address3.map(a=>`<option value="${a.id}">${esc(a.name+' · '+a.city+' · '+a.address)}</option>`).join('')).replace(' required',''):'<p><a href="#addresses">Thêm địa chỉ vào sổ địa chỉ</a></p>'}`).replace('<h3>Tóm tắt đơn hàng</h3>',`<h3>Tóm tắt đơn hàng</h3>${cart.map(i=>{let v=variant(i.id);return v?`<div class="summary-product">${phone(v.p)}<div><b>${esc(v.p.name)}</b><small>${esc(v.storage)} · SL ${i.qty}</small></div></div>`:''}).join('')}`)};
 const oldOrder=orderDetail;orderDetail=async function(id){let h=await oldOrder(id);if(!me)return h;let s=(await api('extra/shipment')).find(x=>x.order_id===id);return h.replace('</main>',`<section class="panel section"><h3>Thông tin vận chuyển</h3>${s?`<p><b>${esc(s.carrier)}</b> · Mã vận đơn: ${esc(s.tracking)}</p><p>${esc(s.note)}</p>`:'<p class="muted">Chưa cập nhật vận đơn.</p>'}<small>Dữ liệu vận chuyển do nhân viên nhập trong chế độ demo.</small></section></main>`)};

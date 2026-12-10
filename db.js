@@ -5,9 +5,13 @@ import { attachDatabasePool } from '@vercel/functions';
 const transaction = new AsyncLocalStorage();
 let pool;
 
-export function configureDatabase(connectionString = process.env.DATABASE_URL) {
+export function configureDatabase(
+  connectionString = process.env.PH_PUBLIC_DEMO === '1'
+    ? process.env.PH_DEMO_DATABASE_URL
+    : process.env.DATABASE_URL
+) {
   if (pool) throw new Error('Kết nối PostgreSQL đã được cấu hình.');
-  if (!connectionString) throw new Error('Thiếu DATABASE_URL.');
+  if (!connectionString) throw new Error('Thiếu URL PostgreSQL của môi trường đang chạy.');
   const url = new URL(connectionString);
   if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
     throw new Error('DATABASE_URL phải là chuỗi kết nối PostgreSQL.');

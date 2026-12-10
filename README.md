@@ -99,6 +99,8 @@ Nếu dùng luồng GitHub sau này, hãy push khi bạn đã xác nhận, rồi
 
 Nếu lưu cấu hình demo trong `.env.demo.local` để giữ riêng với `.env` của trang chính, dùng `node --env-file=.env.demo.local database-setup.js init-demo` để khởi tạo và `node --env-file=.env.demo.local start.js` để chạy bản demo cục bộ.
 
+Để hiển thị ba tài khoản trên website chính, đặt `PH_MAIN_DEMO_ACCOUNTS=1` cùng URL pooled demo và ba biến mật khẩu demo trên project Vercel chính. Giữ `DATABASE_URL` của dữ liệu thật và để `PH_PUBLIC_DEMO=0` hoặc không khai báo. Đăng nhập bằng tài khoản demo sẽ chuyển sang cơ sở dữ liệu demo ngay trên cùng tên miền. Phiên đăng nhập và giỏ hàng được lưu riêng theo môi trường. Đăng xuất để quay lại cửa hàng chính.
+
 ## Cấu trúc
 
 - `server.js` cung cấp Express app cho Vercel. `start.js` chạy máy chủ cục bộ.

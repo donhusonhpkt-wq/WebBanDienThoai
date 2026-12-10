@@ -79,6 +79,7 @@ export async function testDatabase(t, options = {}) {
     PH_WAREHOUSE_PASSWORD: testAccounts.warehouse.password,
     PH_DEMO: options.demo ? '1' : '0',
     PH_PUBLIC_DEMO: options.publicDemo ? '1' : '0',
+    PH_MAIN_DEMO_ACCOUNTS: '0',
     PH_DEMO_DATABASE_URL: url,
     PH_DEMO_DATABASE_URL_UNPOOLED: url,
     PH_PUBLIC_DEMO_CUSTOMER_PASSWORD: 'Temporary public buyer secret!',

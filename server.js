@@ -1,10 +1,12 @@
 import express from 'express';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { q, one, run, tx } from './db.js';
+import { isDemoDatabase, q, one, run, standaloneDemo, tx, withDatabaseMode } from './db.js';
 import { hashPassword as hash, matchesPassword as match, validEmail } from './passwords.js';
 import { advanced } from './advanced.js';
-import { isSharedDemoAccount, publicDemo, requireDatabaseMode, verifiedDemoCredentials } from './public-demo.js';
+import {
+  isDemoEmail, mainDemoAccounts, requireDatabaseMode, showDemoAccounts, verifiedDemoCredentials
+} from './public-demo.js';
 
 const app = express();
 app.disable('x-powered-by');
@@ -15,12 +17,21 @@ function err(message, status = 400) {
   throw Object.assign(new Error(message), { status });
 }
 
-function sessionCookie(req, token, maxAge) {
-  return `ph=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secureCookies || req.socket?.encrypted ? '; Secure' : ''}`;
+function cookieName(demo = isDemoDatabase()) {
+  return demo && !standaloneDemo ? 'ph_demo' : 'ph';
+}
+
+function sessionCookie(req, token, maxAge, demo) {
+  return `${cookieName(demo)}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secureCookies || req.socket?.encrypted ? '; Secure' : ''}`;
+}
+
+function sessionToken(req) {
+  const pattern = new RegExp('(?:^|;\\s*)' + cookieName() + '=([a-f0-9]{64})(?:;|$)');
+  return (req.headers.cookie || '').match(pattern)?.[1];
 }
 
 function auth(req) {
-  const token = (req.headers.cookie || '').match(/(?:^|;\s*)ph=([a-f0-9]{64})(?:;|$)/)?.[1];
+  const token = sessionToken(req);
   return token
     ? one(
         'SELECT u.id,u.name,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE token=$1 AND expires>$2',
@@ -41,6 +52,7 @@ async function login(req, res, id) {
   const token = randomBytes(32).toString('hex');
   await run('INSERT INTO sessions VALUES($1,$2,$3)', token, id, Date.now() + 7 * 86400000);
   res.setHeader('Set-Cookie', sessionCookie(req, token, 604800));
+  if (mainDemoAccounts && !standaloneDemo) res.append('Set-Cookie', sessionCookie(req, '', 0, !isDemoDatabase()));
 }
 
 async function body(req) {
@@ -142,7 +154,7 @@ async function quote(b) {
 const api = async (req, res, p, b) => {
   let m = req.method;
   if (p === '/api/demo/accounts' && m === 'GET') {
-    if (!publicDemo) err('Không tìm thấy API', 404);
+    if (!showDemoAccounts) err('Không tìm thấy API', 404);
     try {
       return await verifiedDemoCredentials();
     } catch {
@@ -242,14 +254,14 @@ const api = async (req, res, p, b) => {
   if (p === '/api/profile' && m === 'POST') {
     let u = await need(req),
       name = String(b.name || '').trim();
-    if (isSharedDemoAccount(u.email)) err('Thông tin tài khoản trải nghiệm được giữ cố định.', 403);
+    if (isDemoDatabase() && isDemoEmail(u.email)) err('Thông tin tài khoản trải nghiệm được giữ cố định.', 403);
     if (!name || name.length > 100) err('Họ tên không hợp lệ');
     await run('UPDATE users SET name=$1 WHERE id=$2', name, u.id);
     return { ok: true };
   }
   if (p === '/api/password' && m === 'POST') {
     const u = await need(req);
-    if (isSharedDemoAccount(u.email)) err('Mật khẩu tài khoản trải nghiệm được giữ cố định.', 403);
+    if (isDemoDatabase() && isDemoEmail(u.email)) err('Mật khẩu tài khoản trải nghiệm được giữ cố định.', 403);
     const row = await one('SELECT password FROM users WHERE id=$1', u.id);
     if (typeof b.current !== 'string' || !match(b.current, row.password)) err('Mật khẩu hiện tại không đúng');
     if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 128)
@@ -259,7 +271,7 @@ const api = async (req, res, p, b) => {
   }
   if (p === '/api/tickets' && m === 'GET') {
     let u = await need(req);
-    if (publicDemo && u.role === 'admin') err('Hộp thư hỗ trợ được ẩn trong bản trải nghiệm.', 403);
+    if (isDemoDatabase() && u.role === 'admin') err('Hộp thư hỗ trợ được ẩn trong bản trải nghiệm.', 403);
     return await q(
       'SELECT t.*,u.name FROM tickets t JOIN users u ON u.id=t.user_id ' +
         (u.role === 'admin' ? '' : 'WHERE t.user_id=$1 ') +
@@ -328,6 +340,7 @@ const api = async (req, res, p, b) => {
       password.length > 128
     )
       err('Nhập họ tên, email và mật khẩu từ 8–128 ký tự');
+    if (mainDemoAccounts && isDemoEmail(email)) err('Email này dành riêng cho tài khoản trải nghiệm.');
     if (await one('SELECT id FROM users WHERE email=$1', email)) err('Email đã tồn tại');
     let id = (
       await one(
@@ -338,7 +351,7 @@ const api = async (req, res, p, b) => {
       )
     ).id;
     await login(req, res, id);
-    return { ok: true };
+    return { ok: true, demo: isDemoDatabase() };
   }
   if (p === '/api/login' && m === 'POST') {
     let u = await one(
@@ -350,12 +363,13 @@ const api = async (req, res, p, b) => {
     if (!u || typeof b.password !== 'string' || !match(b.password, u.password))
       err('Email hoặc mật khẩu không đúng', 401);
     await login(req, res, u.id);
-    return { ok: true };
+    return { ok: true, demo: isDemoDatabase() };
   }
   if (p === '/api/logout' && m === 'POST') {
-    let t = (req.headers.cookie || '').match(/(?:^|;\s*)ph=([a-f0-9]+)/)?.[1];
+    const t = sessionToken(req);
     if (t) await run('DELETE FROM sessions WHERE token=$1', t);
     res.setHeader('Set-Cookie', sessionCookie(req, '', 0));
+    if (mainDemoAccounts && !standaloneDemo) res.append('Set-Cookie', sessionCookie(req, '', 0, !isDemoDatabase()));
     return { ok: true };
   }
   if (p === '/api/quote' && m === 'POST') {
@@ -483,7 +497,7 @@ const api = async (req, res, p, b) => {
     await need(req, true);
     if (p === '/api/admin/products' && m === 'GET') return products(true);
     if (p === '/api/admin/users' && m === 'GET') {
-      if (publicDemo) {
+      if (isDemoDatabase()) {
         const { lastUserId } = await requireDatabaseMode();
         return q('SELECT id,name,email,role FROM users WHERE id<=$1 ORDER BY id', lastUserId);
       }
@@ -600,42 +614,54 @@ const api = async (req, res, p, b) => {
   err('Không tìm thấy API', 404);
 };
 
+async function handleApi(req, res, p, b) {
+  await requireDatabaseMode().catch(() => err('Cơ sở dữ liệu của môi trường chưa sẵn sàng.', 503));
+  if (isDemoDatabase()) {
+    const advancedRead = ['analytics', 'banners', 'suppliers', 'receipts', 'imeis'];
+    const protectedPath = p.startsWith('/api/admin/contacts') || p.startsWith('/api/extra/reset-') ||
+      (p.startsWith('/api/extra/admin/') &&
+        (req.method !== 'GET' || !advancedRead.some(key => p === '/api/extra/admin/' + key)));
+    if (protectedPath || (req.method === 'POST' &&
+        (p.startsWith('/api/admin/') || /^\/api\/(orders\/\d+\/status|tickets\/\d+)$/.test(p)))) {
+      err('Thao tác này bị giới hạn trong bản trải nghiệm.', 403);
+    }
+  }
+  const execute = async () => {
+    const value = await api(req, res, p, b);
+    if (
+      req.method === 'POST' &&
+      !p.startsWith('/api/extra/') &&
+      (p.startsWith('/api/admin/') || p.includes('/status') || p.startsWith('/api/tickets/'))
+    ) {
+      const actor = await auth(req);
+      if (actor?.role === 'admin')
+        await run('INSERT INTO audit(user_id,action) VALUES($1,$2)', actor.id, p);
+    }
+    return value;
+  };
+  const usesOwnTransaction = p === '/api/extra/reset-request' || p === '/api/extra/reset-confirm';
+  const value =
+    req.method === 'POST' && p !== '/api/quote' && p !== '/api/contact/lookup' && !usesOwnTransaction
+      ? await tx(execute)
+      : await execute();
+  return value;
+}
+
 app.use(async (req, res, next) => {
-  const p = new URL(req.url, 'http://localhost').pathname;
-  if (!p.startsWith('/api/')) return next();
+  const pathname = new URL(req.url, 'http://localhost').pathname;
+  if (!pathname.startsWith('/api/')) return next();
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   try {
-    await requireDatabaseMode().catch(() => err('Cơ sở dữ liệu của môi trường chưa sẵn sàng.', 503));
-    if (publicDemo) {
-      const advancedRead = ['analytics', 'banners', 'suppliers', 'receipts', 'imeis'];
-      const protectedPath = p.startsWith('/api/admin/contacts') || p.startsWith('/api/extra/reset-') ||
-        (p.startsWith('/api/extra/admin/') &&
-          (req.method !== 'GET' || !advancedRead.some(key => p === '/api/extra/admin/' + key)));
-      if (protectedPath || (req.method === 'POST' &&
-          (p.startsWith('/api/admin/') || /^\/api\/(orders\/\d+\/status|tickets\/\d+)$/.test(p)))) {
-        err('Thao tác này bị giới hạn trong bản trải nghiệm.', 403);
-      }
-    }
+    const demoPrefix = '/api/demo/session';
+    const demoRequest = pathname.startsWith(demoPrefix + '/');
+    const p = demoRequest ? '/api' + pathname.slice(demoPrefix.length) : pathname;
+    const demoListing = p === '/api/demo/accounts';
+    if ((demoRequest || demoListing) && !showDemoAccounts) err('Không tìm thấy API', 404);
     const b = req.method === 'POST' ? await body(req) : {};
-    const execute = async () => {
-      const value = await api(req, res, p, b);
-      if (
-        req.method === 'POST' &&
-        !p.startsWith('/api/extra/') &&
-        (p.startsWith('/api/admin/') || p.includes('/status') || p.startsWith('/api/tickets/'))
-      ) {
-        const actor = await auth(req);
-        if (actor?.role === 'admin')
-          await run('INSERT INTO audit(user_id,action) VALUES($1,$2)', actor.id, p);
-      }
-      return value;
-    };
-    const usesOwnTransaction = p === '/api/extra/reset-request' || p === '/api/extra/reset-confirm';
-    const value =
-      req.method === 'POST' && p !== '/api/quote' && p !== '/api/contact/lookup' && !usesOwnTransaction
-        ? await tx(execute)
-        : await execute();
+    const demoLogin = mainDemoAccounts && req.method === 'POST' && p === '/api/login' && isDemoEmail(b.email);
+    const demo = standaloneDemo || demoRequest || demoListing || demoLogin;
+    const value = await withDatabaseMode(demo, () => handleApi(req, res, p, b));
     res.json(value ?? null);
   } catch (error) {
     res.removeHeader('Set-Cookie');

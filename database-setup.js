@@ -1,9 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { closeDatabase, configureDatabase, one, run, tx } from './db.js';
+import { closeDatabase, configureDatabase, one, run, standaloneDemo, tx } from './db.js';
 import { seedDatabase } from './seed.js';
 import { accountConfig, disabledPassword, hashPassword, matchesPassword } from './passwords.js';
-import { configuredDemoAccounts, demoMarker, publicDemo } from './public-demo.js';
+import { configuredDemoAccounts, demoMarker } from './public-demo.js';
 
 // Parents precede their dependent tables. Sessions and recovery codes are intentionally omitted.
 const tables = [
@@ -159,8 +159,8 @@ try {
   const [action, source] = process.argv.slice(2);
   if (!['init', 'init-demo', 'import-sqlite'].includes(action))
     throw new Error('Dùng npm run db:init, npm run db:init-demo hoặc npm run db:import-sqlite.');
-  if ((action === 'init-demo') !== publicDemo) throw new Error('Kiểm tra PH_PUBLIC_DEMO trước khi thiết lập.');
-  configureDatabase(publicDemo
+  if ((action === 'init-demo') !== standaloneDemo) throw new Error('Kiểm tra PH_PUBLIC_DEMO trước khi thiết lập.');
+  configureDatabase(standaloneDemo
     ? process.env.PH_DEMO_DATABASE_URL_UNPOOLED || process.env.PH_DEMO_DATABASE_URL
     : process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL);
   console.log(await (action === 'init-demo' ? initializePublicDemo() : action === 'init' ? initialize() : importDatabase(source || defaultSource)));

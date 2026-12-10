@@ -3,14 +3,23 @@ import pg from 'pg';
 import { attachDatabasePool } from '@vercel/functions';
 
 const transaction = new AsyncLocalStorage();
-let pool;
+const databaseMode = new AsyncLocalStorage();
+const pools = new Map();
+export const standaloneDemo = process.env.PH_PUBLIC_DEMO === '1';
+
+export function isDemoDatabase() {
+  return databaseMode.getStore() ?? standaloneDemo;
+}
+
+export function withDatabaseMode(demo, work) {
+  return databaseMode.run(demo, work);
+}
 
 export function configureDatabase(
-  connectionString = process.env.PH_PUBLIC_DEMO === '1'
-    ? process.env.PH_DEMO_DATABASE_URL
-    : process.env.DATABASE_URL
+  connectionString = isDemoDatabase() ? process.env.PH_DEMO_DATABASE_URL : process.env.DATABASE_URL
 ) {
-  if (pool) throw new Error('Kết nối PostgreSQL đã được cấu hình.');
+  const demo = isDemoDatabase();
+  if (pools.has(demo)) throw new Error('Kết nối PostgreSQL đã được cấu hình.');
   if (!connectionString) throw new Error('Thiếu URL PostgreSQL của môi trường đang chạy.');
   const url = new URL(connectionString);
   if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
@@ -20,7 +29,7 @@ export function configureDatabase(
     url.searchParams.set('sslmode', 'verify-full');
   }
 
-  pool = new pg.Pool({
+  const pool = new pg.Pool({
     connectionString: url.toString(),
     connectionTimeoutMillis: 10_000,
     idleTimeoutMillis: 5_000,
@@ -41,16 +50,17 @@ export function configureDatabase(
   });
   pool.on('error', (error) => console.error('PhoneHub PostgreSQL pool', error.code ?? error.name));
   if (process.env.VERCEL === '1') attachDatabasePool(pool);
+  pools.set(demo, pool);
   return pool;
 }
 
 export async function closeDatabase() {
-  if (pool) await pool.end();
-  pool = undefined;
+  await Promise.all([...pools.values()].map(pool => pool.end()));
+  pools.clear();
 }
 
 export function run(sql, ...values) {
-  const client = transaction.getStore() ?? pool ?? configureDatabase();
+  const client = transaction.getStore() ?? pools.get(isDemoDatabase()) ?? configureDatabase();
   return client.query(sql, values);
 }
 
@@ -64,7 +74,7 @@ export async function one(sql, ...values) {
 
 export async function tx(work) {
   if (transaction.getStore()) return work();
-  const client = await (pool ?? configureDatabase()).connect();
+  const client = await (pools.get(isDemoDatabase()) ?? configureDatabase()).connect();
   let discard;
   try {
     await client.query('BEGIN');

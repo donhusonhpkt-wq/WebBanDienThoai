@@ -1,7 +1,8 @@
-import { one, q } from './db.js';
+import { isDemoDatabase, one, q, standaloneDemo } from './db.js';
 import { matchesPassword } from './passwords.js';
 
-export const publicDemo = process.env.PH_PUBLIC_DEMO === '1';
+export const mainDemoAccounts = process.env.PH_MAIN_DEMO_ACCOUNTS === '1';
+export const showDemoAccounts = standaloneDemo || mainDemoAccounts;
 export const demoMarker = 'phonehub_public_demo_v1';
 const accounts = [
   {
@@ -24,7 +25,7 @@ const accounts = [
   }
 ];
 const emails = accounts.map(account => account.email);
-let databaseMode;
+const verifiedModes = new Map();
 let verifiedHashes;
 let verifiedAccounts;
 
@@ -51,9 +52,11 @@ export function configuredDemoAccounts() {
 }
 
 export function requireDatabaseMode() {
-  databaseMode ??= (async () => {
+  const demo = isDemoDatabase();
+  if (verifiedModes.has(demo)) return verifiedModes.get(demo);
+  const verification = (async () => {
     const row = await one('SELECT value FROM settings WHERE key=$1', demoMarker);
-    if (Boolean(row) !== publicDemo) throw new Error('Cấu hình môi trường và cơ sở dữ liệu không khớp.');
+    if (Boolean(row) !== demo) throw new Error('Cấu hình môi trường và cơ sở dữ liệu không khớp.');
     if (!row) return null;
     const limits = JSON.parse(row.value);
     if (!Number.isSafeInteger(limits.lastUserId) || !Number.isSafeInteger(limits.lastOrderId)) {
@@ -61,17 +64,19 @@ export function requireDatabaseMode() {
     }
     return limits;
   })().catch(error => {
-    databaseMode = undefined;
+    verifiedModes.delete(demo);
     throw error;
   });
-  return databaseMode;
+  verifiedModes.set(demo, verification);
+  return verification;
 }
 
-export function isSharedDemoAccount(email) {
-  return publicDemo && emails.includes(email);
+export function isDemoEmail(email) {
+  return emails.includes(String(email || '').trim().toLowerCase());
 }
 
 export async function verifiedDemoCredentials() {
+  if (!isDemoDatabase()) throw new Error('Tài khoản trải nghiệm yêu cầu cơ sở dữ liệu demo.');
   const stored = await q('SELECT email,role,password FROM users WHERE email=ANY($1::text[]) ORDER BY email', emails);
   const signature = JSON.stringify(stored);
   if (signature === verifiedHashes) return verifiedAccounts;

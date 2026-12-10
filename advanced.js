@@ -1,5 +1,6 @@
 import { requestReset, confirmReset, resetDelivery } from './password-reset.js';
-import { publicDemo } from './public-demo.js';
+import { isDemoDatabase, standaloneDemo } from './db.js';
+import { showDemoAccounts } from './public-demo.js';
 
 export function advanced({ q, one, run, need, err }) {
   const str = (v, max = 200) =>
@@ -18,8 +19,10 @@ export function advanced({ q, one, run, need, err }) {
     if (p === '/api/extra/store' && m === 'GET')
       return {
         banners: await q('SELECT * FROM banners WHERE active=1 ORDER BY id'),
-        public_demo: publicDemo,
-        reset_delivery: publicDemo ? 'unavailable' : resetDelivery(),
+        demo_accounts: showDemoAccounts,
+        public_demo: isDemoDatabase(),
+        standalone_demo: standaloneDemo,
+        reset_delivery: isDemoDatabase() ? 'unavailable' : resetDelivery(),
         sale_end: Number((await one("SELECT value FROM settings WHERE key='sale_end'")).value),
         images: await q('SELECT * FROM product_images')
       };

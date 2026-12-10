@@ -1,48 +1,627 @@
-import {demoData} from './demo-data.js';
-import {advanced} from './advanced.js';
-import http from 'node:http';
-import {DatabaseSync} from 'node:sqlite';
-import {randomBytes,scryptSync,timingSafeEqual} from 'node:crypto';
-import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';
-const root=path.dirname(fileURLToPath(import.meta.url));fs.mkdirSync(path.join(root,'data'),{recursive:true});
-const db=new DatabaseSync(process.env.DB_PATH||path.join(root,'data','phonehub.db'));db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;
-CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,role TEXT DEFAULT 'customer');
-CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER REFERENCES users(id),expires INTEGER);
-CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY,name TEXT NOT NULL,brand TEXT NOT NULL,description TEXT NOT NULL,screen TEXT,chip TEXT,camera TEXT,battery TEXT,color TEXT,tag TEXT,active INTEGER DEFAULT 1);
-CREATE TABLE IF NOT EXISTS variants(id INTEGER PRIMARY KEY,product_id INTEGER REFERENCES products(id),storage TEXT,color TEXT,price INTEGER CHECK(price>0),old_price INTEGER,stock INTEGER CHECK(stock>=0));
-CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY,user_id INTEGER REFERENCES users(id),name TEXT,phone TEXT,address TEXT,payment TEXT,status TEXT DEFAULT 'Chờ xác nhận',subtotal INTEGER,discount INTEGER,shipping INTEGER,total INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS order_items(order_id INTEGER REFERENCES orders(id),variant_id INTEGER REFERENCES variants(id),product_name TEXT,variant_name TEXT,price INTEGER,qty INTEGER,PRIMARY KEY(order_id,variant_id));
-CREATE TABLE IF NOT EXISTS coupons(code TEXT PRIMARY KEY,percent INTEGER CHECK(percent BETWEEN 1 AND 50),min_total INTEGER,active INTEGER DEFAULT 1);
-CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY,user_id INTEGER REFERENCES users(id),product_id INTEGER REFERENCES products(id),rating INTEGER CHECK(rating BETWEEN 1 AND 5),comment TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(user_id,product_id));
-CREATE TABLE IF NOT EXISTS stock_log(id INTEGER PRIMARY KEY,variant_id INTEGER REFERENCES variants(id),delta INTEGER,reason TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP);`);
-db.exec(`CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY,user_id INTEGER REFERENCES users(id),order_id INTEGER REFERENCES orders(id),kind TEXT NOT NULL,subject TEXT NOT NULL,message TEXT NOT NULL,status TEXT DEFAULT 'Mới',reply TEXT DEFAULT '',created TEXT DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS order_history(id INTEGER PRIMARY KEY,order_id INTEGER REFERENCES orders(id),status TEXT NOT NULL,created TEXT DEFAULT CURRENT_TIMESTAMP);`);
-db.exec(`CREATE TABLE IF NOT EXISTS contacts(id INTEGER PRIMARY KEY,user_id INTEGER REFERENCES users(id),lookup_token TEXT UNIQUE NOT NULL,name TEXT NOT NULL,email TEXT NOT NULL,phone TEXT NOT NULL,topic TEXT NOT NULL,message TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'Mới' CHECK(status IN ('Mới','Đang xử lý','Đã giải quyết')),reply TEXT NOT NULL DEFAULT '',created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE INDEX IF NOT EXISTS contacts_user_idx ON contacts(user_id);`);
-const q=(s,...a)=>db.prepare(s).all(...a), one=(s,...a)=>db.prepare(s).get(...a), run=(s,...a)=>db.prepare(s).run(...a);
-const hash=(p,s=randomBytes(16).toString('hex'))=>s+':'+scryptSync(p,s,64).toString('hex');const match=(p,h)=>{const [s,k]=h.split(':');return timingSafeEqual(Buffer.from(k,'hex'),Buffer.from(hash(p,s).split(':')[1],'hex'))};
-if(!one('SELECT id FROM users LIMIT 1')) {run('INSERT INTO users(name,email,password,role) VALUES(?,?,?,?)','Quản trị viên','admin@phonehub.vn',hash('Admin@12345'),'admin');run('INSERT INTO users(name,email,password) VALUES(?,?,?)','Khách hàng demo','demo@phonehub.vn',hash('Demo@12345'));}
-if(!one('SELECT id FROM products LIMIT 1')){
-const data=[['iPhone 16 Pro Max','Apple','6.9 inch OLED','A18 Pro','48 MP + 48 MP + 12 MP','4685 mAh','#b3a38c','Bán chạy',29990000,34990000,'256GB','Titan tự nhiên'],['Galaxy S25 Ultra','Samsung','6.9 inch AMOLED','Snapdragon 8 Elite','200 MP + 50 MP + 50 MP + 10 MP','5000 mAh','#8292a3','Giảm sốc',26990000,33990000,'256GB','Titan xanh'],['Xiaomi 15','Xiaomi','6.36 inch AMOLED','Snapdragon 8 Elite','50 MP + 50 MP + 50 MP','5240 mAh','#90a88e','Mới',17990000,19990000,'256GB','Xanh'],['OPPO Find X8','OPPO','6.59 inch AMOLED','Dimensity 9400','50 MP + 50 MP + 50 MP','5630 mAh','#d0a4b0','Ưu đãi',18990000,22990000,'256GB','Hồng'],['iPhone 15','Apple','6.1 inch OLED','A16 Bionic','48 MP + 12 MP','3349 mAh','#93b9ac','Bán chạy',15990000,19990000,'128GB','Xanh'],['Galaxy A56 5G','Samsung','6.7 inch AMOLED','Exynos 1580','50 MP + 12 MP + 5 MP','5000 mAh','#a9abc9','Giá tốt',8490000,9990000,'128GB','Hồng'],['Redmi Note 14 Pro','Xiaomi','6.67 inch AMOLED','Helio G100 Ultra','200 MP + 8 MP + 2 MP','5500 mAh','#9a9bbd','Giá tốt',6490000,7990000,'256GB','Tím'],['OPPO Reno13 5G','OPPO','6.59 inch AMOLED','Dimensity 8350','50 MP + 8 MP','5600 mAh','#88a6cf','Mới',11990000,13990000,'256GB','Xanh'],['vivo V50 5G','vivo','6.77 inch AMOLED','Snapdragon 7 Gen 3','50 MP + 50 MP','6000 mAh','#b3898b','Ưu đãi',10990000,12990000,'256GB','Đỏ'],['realme 14 5G','realme','6.67 inch AMOLED','Snapdragon 6 Gen 4','50 MP','6000 mAh','#939ba1','Giá tốt',7990000,8990000,'256GB','Bạc']];
-for(const [name,brand,screen,chip,camera,battery,color,tag,price,old,storage,finish] of data){let id=Number(run('INSERT INTO products(name,brand,description,screen,chip,camera,battery,color,tag) VALUES(?,?,?,?,?,?,?,?,?)',name,brand,`${name} mang đến trải nghiệm giải trí, chụp ảnh và làm việc trên thiết bị di động. Khám phá các phiên bản bộ nhớ và màu sắc phù hợp với nhu cầu sử dụng.`,screen,chip,camera,battery,color,tag).lastInsertRowid);run('INSERT INTO variants(product_id,storage,color,price,old_price,stock) VALUES(?,?,?,?,?,?)',id,storage,finish,price,old,20);run('INSERT INTO variants(product_id,storage,color,price,old_price,stock) VALUES(?,?,?,?,?,?)',id,storage,'Đen',price,old,12);run('INSERT INTO variants(product_id,storage,color,price,old_price,stock) VALUES(?,?,?,?,?,?)',id,storage==='128GB'?'256GB':'512GB',finish,price+2000000,old+2000000,8);}}
-run('INSERT OR IGNORE INTO coupons VALUES(?,?,?,?)','PHONE5',5,5000000,1);
-const products=(admin=false)=>q('SELECT * FROM products '+(admin?'':'WHERE active=1')).map(p=>({...p,variants:q('SELECT * FROM variants WHERE product_id=?',p.id).map(v=>{if(admin)return v;let {cost,...rest}=v;return rest}),reviews:q('SELECT r.rating,r.comment,r.created,u.name FROM reviews r JOIN users u ON r.user_id=u.id WHERE product_id=?',p.id)}));
-const orders=(u)=>q('SELECT * FROM orders '+(u.role==='admin'?'':'WHERE user_id=?')+' ORDER BY id DESC',...(u.role==='admin'?[]:[u.id])).map(o=>({...o,items:q('SELECT * FROM order_items WHERE order_id=?',o.id).map(i=>{if(u.role==='admin')return i;let {cost,...rest}=i;return rest}),history:q('SELECT status,created FROM order_history WHERE order_id=? ORDER BY id',o.id)}));
-function err(msg,status=400){throw Object.assign(new Error(msg),{status})}function auth(req){const t=(req.headers.cookie||'').match(/(?:^|;\s*)ph=([a-f0-9]+)/)?.[1];return t?one('SELECT u.id,u.name,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE token=? AND expires>?',t,Date.now()):null}function need(req,admin=false){const u=auth(req);if(!u)err('Vui lòng đăng nhập',401);if(admin&&u.role!=='admin')err('Không có quyền',403);return u}function login(res,id){let t=randomBytes(32).toString('hex');run('INSERT INTO sessions VALUES(?,?,?)',t,id,Date.now()+7*86400000);res.setHeader('Set-Cookie',`ph=${t}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`)}
-async function body(req){let b='';for await(const c of req){b+=c;if(b.length>1000000)err('Dữ liệu quá lớn',413)}try{return JSON.parse(b||'{}')}catch{err('JSON không hợp lệ')}}const money=n=>Number.isSafeInteger(n)&&n>=0;const tx=fn=>{db.exec('BEGIN IMMEDIATE');try{let v=fn();db.exec('COMMIT');return v}catch(e){db.exec('ROLLBACK');throw e}};
-function quote(b){if(!Array.isArray(b.items)||!b.items.length||b.items.length>100)err('Giỏ hàng trống hoặc không hợp lệ');const seen=new Set();let items=b.items.map(i=>{if(!Number.isInteger(i.id)||!Number.isInteger(i.qty)||i.qty<1||i.qty>20||seen.has(i.id))err('Số lượng không hợp lệ');seen.add(i.id);let v=one('SELECT v.*,p.name,p.active FROM variants v JOIN products p ON p.id=v.product_id WHERE v.id=?',i.id);if(!v||!v.active||v.stock<i.qty)err('Sản phẩm không đủ hàng');return {...v,qty:i.qty}});let subtotal=items.reduce((s,i)=>s+i.price*i.qty,0),discount=0;if(b.coupon){if(String(b.coupon).toUpperCase()==='FLASH3'&&Date.now()>=Number(one("SELECT value FROM settings WHERE key='sale_end'").value))err('Flash Sale đã kết thúc');let c=one('SELECT * FROM coupons WHERE code=? AND active=1',String(b.coupon).toUpperCase());if(!c||subtotal<c.min_total)err('Mã giảm giá không hợp lệ hoặc chưa đủ giá trị đơn');discount=Math.floor(subtotal*c.percent/100)}let shipping=subtotal>=5000000?0:30000;return {items,subtotal,discount,shipping,total:subtotal-discount+shipping}}
-const extra=advanced({db,q,one,run,need,err,tx,hash});
-demoData({q,one,run,tx,hash});
-const api=async(req,res,p)=>{let m=req.method,b=m==='GET'?{}:await body(req);if(p==='/api/contact/info'&&m==='GET')return {address:process.env.PH_CONTACT_ADDRESS||'Khu vực Lạch Tray, Hải Phòng, Việt Nam',phone:process.env.PH_CONTACT_PHONE||'0000 000 000',email:process.env.PH_CONTACT_EMAIL||'support@phonehub.example',hours:process.env.PH_CONTACT_HOURS||'08:00 – 21:00, Thứ 2 – Chủ nhật',mapQuery:process.env.PH_CONTACT_MAP||'Lạch Tray, Hải Phòng, Việt Nam',sample:process.env.PH_CONTACT_VERIFIED!=='1'};
-if(p==='/api/contact'&&m==='POST'){
- const u=auth(req),name=String(b.name||'').trim(),email=String(b.email||'').trim().toLowerCase(),phone=String(b.phone||'').trim(),topic=String(b.topic||''),message=String(b.message||'').trim();
- if(name.length<2||name.length>100||email.length>150||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\+?[0-9 ()-]{8,20}$/.test(phone)||phone.replace(/\D/g,'').length<8||!['Tư vấn sản phẩm','Đơn hàng','Bảo hành & đổi trả','Góp ý','Khác'].includes(topic)||message.length<10||message.length>2000)err('Vui lòng kiểm tra thông tin liên hệ và nội dung (10–2000 ký tự).');
- const token=randomBytes(16).toString('hex');const id=Number(run('INSERT INTO contacts(user_id,lookup_token,name,email,phone,topic,message) VALUES(?,?,?,?,?,?,?)',u?.id??null,token,name,email,phone,topic,message).lastInsertRowid);return {id,code:token};
+import express from 'express';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { q, one, run, tx } from './db.js';
+import { hashPassword as hash, matchesPassword as match, validEmail } from './passwords.js';
+import { advanced } from './advanced.js';
+
+const app = express();
+app.disable('x-powered-by');
+const { VERCEL, NODE_ENV } = process.env;
+const secureCookies = VERCEL === '1' || NODE_ENV === 'production';
+
+function err(message, status = 400) {
+  throw Object.assign(new Error(message), { status });
 }
-if(p==='/api/contact/mine'&&m==='GET'){const u=need(req);return q('SELECT id,topic,message,status,reply,created,updated FROM contacts WHERE user_id=? ORDER BY id DESC',u.id);}
-if(p==='/api/contact/lookup'&&m==='POST'){const code=String(b.code||'').trim().toLowerCase();if(!/^[a-f0-9]{32}$/.test(code))err('Mã tra cứu không hợp lệ');const row=one('SELECT id,topic,message,status,reply,created,updated FROM contacts WHERE lookup_token=?',code);if(!row)err('Không tìm thấy yêu cầu',404);return row;}
-if(p==='/api/admin/contacts'&&m==='GET'){need(req,true);return q('SELECT id,name,email,phone,topic,message,status,reply,created,updated FROM contacts ORDER BY id DESC');}
-if(/^\/api\/admin\/contacts\/\d+$/.test(p)&&m==='POST'){need(req,true);const id=Number(p.split('/').at(-1)),status=String(b.status||''),reply=String(b.reply||'').trim();if(!one('SELECT id FROM contacts WHERE id=?',id))err('Không tìm thấy yêu cầu',404);if(!['Mới','Đang xử lý','Đã giải quyết'].includes(status)||reply.length>2000||(status==='Đã giải quyết'&&!reply))err('Kiểm tra trạng thái và nội dung phản hồi');run('UPDATE contacts SET status=?,reply=?,updated=CURRENT_TIMESTAMP WHERE id=?',status,reply,id);return {ok:true};}
-if(p.startsWith('/api/extra/')){let x=await extra(req,p,b,m);if(x===undefined)err('Không tìm thấy API',404);return x;}if(p==='/api/profile'&&m==='POST'){let u=need(req),name=String(b.name||'').trim();if(!name||name.length>100)err('Họ tên không hợp lệ');run('UPDATE users SET name=? WHERE id=?',name,u.id);return {ok:true}}if(p==='/api/password'&&m==='POST'){let u=need(req),row=one('SELECT password FROM users WHERE id=?',u.id);if(typeof b.current!=='string'||!match(b.current,row.password))err('Mật khẩu hiện tại không đúng');if(typeof b.password!=='string'||b.password.length<8||b.password.length>128)err('Mật khẩu mới từ 8–128 ký tự');run('UPDATE users SET password=? WHERE id=?',hash(b.password),u.id);return {ok:true}}if(p==='/api/tickets'&&m==='GET'){let u=need(req);return q('SELECT t.*,u.name FROM tickets t JOIN users u ON u.id=t.user_id '+(u.role==='admin'?'':'WHERE t.user_id=? ')+'ORDER BY t.id DESC',...(u.role==='admin'?[]:[u.id]))}if(p==='/api/tickets'&&m==='POST'){let u=need(req),kind=String(b.kind||''),subject=String(b.subject||'').trim(),message=String(b.message||'').trim(),id=Number(b.order_id)||null;if(!['Tư vấn','Đơn hàng','Bảo hành','Đổi trả'].includes(kind)||!subject||subject.length>120||message.length<5||message.length>2000)err('Kiểm tra nội dung yêu cầu');let o=id?one('SELECT * FROM orders WHERE id=? AND user_id=?',id,u.id):null;if(id&&!o)err('Đơn hàng không hợp lệ');if(['Bảo hành','Đổi trả'].includes(kind)&&o?.status!=='Hoàn thành')err('Chọn đơn hàng đã hoàn thành');return {id:Number(run('INSERT INTO tickets(user_id,order_id,kind,subject,message) VALUES(?,?,?,?,?)',u.id,id,kind,subject,message).lastInsertRowid)}}if(/^\/api\/tickets\/\d+$/.test(p)&&m==='POST'){need(req,true);let id=Number(p.split('/').at(-1)),reply=String(b.reply||'').trim();if(!['Mới','Đang xử lý','Đã giải quyết'].includes(b.status)||!reply||reply.length>2000||!one('SELECT id FROM tickets WHERE id=?',id))err('Kiểm tra phản hồi');run('UPDATE tickets SET status=?,reply=? WHERE id=?',b.status,reply,id);return {ok:true}}if(p==='/api/products'&&m==='GET')return products();if(p==='/api/me'&&m==='GET')return auth(req);if(p==='/api/register'&&m==='POST'){let {name,email,password}=b;email=String(email||'').trim().toLowerCase();if(!String(name||'').trim()||!/^\S+@\S+\.\S+$/.test(email)||typeof password!=='string'||password.length<8||password.length>128)err('Nhập họ tên, email và mật khẩu từ 8–128 ký tự');if(one('SELECT id FROM users WHERE email=?',email))err('Email đã tồn tại');let id=Number(run('INSERT INTO users(name,email,password) VALUES(?,?,?)',String(name).trim(),email,hash(password)).lastInsertRowid);login(res,id);return {ok:true}}if(p==='/api/login'&&m==='POST'){let u=one('SELECT * FROM users WHERE email=?',String(b.email||'').trim().toLowerCase());if(!u||typeof b.password!=='string'||!match(b.password,u.password))err('Email hoặc mật khẩu không đúng',401);login(res,u.id);return {ok:true}}if(p==='/api/logout'&&m==='POST'){let t=(req.headers.cookie||'').match(/(?:^|;\s*)ph=([a-f0-9]+)/)?.[1];if(t)run('DELETE FROM sessions WHERE token=?',t);res.setHeader('Set-Cookie','ph=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax');return {ok:true}}if(p==='/api/quote'&&m==='POST'){let x=quote(b);return {...x,items:x.items.map(({cost,...rest})=>rest)}};if(p==='/api/orders'&&m==='GET')return orders(need(req));if(p==='/api/orders'&&m==='POST'){let u=need(req);if(!String(b.name||'').trim()||!/^0\d{9}$/.test(b.phone||'')||String(b.address||'').trim().length<8||!['COD','Chuyển khoản mô phỏng'].includes(b.payment))err('Kiểm tra họ tên, số điện thoại và địa chỉ');return tx(()=>{let x=quote(b),id=Number(run('INSERT INTO orders(user_id,name,phone,address,payment,subtotal,discount,shipping,total) VALUES(?,?,?,?,?,?,?,?,?)',u.id,b.name,b.phone,b.address,b.payment,x.subtotal,x.discount,x.shipping,x.total).lastInsertRowid);for(let i of x.items){run('INSERT INTO order_items(order_id,variant_id,product_name,variant_name,price,qty,cost) VALUES(?,?,?,?,?,?,?)',id,i.id,i.name,`${i.storage} / ${i.color}`,i.price,i.qty,i.cost);for(let unit of q('SELECT code FROM imeis WHERE variant_id=? AND order_id IS NULL LIMIT ?',i.id,Math.max(0,i.qty-(i.stock-one('SELECT count(*) n FROM imeis WHERE variant_id=? AND order_id IS NULL',i.id).n))))run('UPDATE imeis SET order_id=? WHERE code=?',id,unit.code);run('UPDATE variants SET stock=stock-? WHERE id=?',i.qty,i.id);run('INSERT INTO stock_log(variant_id,delta,reason) VALUES(?,?,?)',i.id,-i.qty,`Đơn #${id}`)}run('INSERT INTO order_history(order_id,status) VALUES(?,?)',id,'Chờ xác nhận');return {id,total:x.total}})}
-if(/^\/api\/orders\/\d+\/status$/.test(p)&&m==='POST'){let u=need(req),id=Number(p.split('/')[3]);return tx(()=>{let o=one('SELECT * FROM orders WHERE id=?',id);if(!o||(u.role!=='admin'&&o.user_id!==u.id))err('Không tìm thấy đơn',404);let next={'Chờ xác nhận':['Đã xác nhận','Đã hủy'],'Đã xác nhận':['Đang giao','Đã hủy'],'Đang giao':['Hoàn thành'],'Hoàn thành':[],'Đã hủy':[]};if(!next[o.status].includes(b.status)||(u.role!=='admin'&&(o.status!=='Chờ xác nhận'||b.status!=='Đã hủy')))err('Không thể chuyển trạng thái');if(b.status==='Đã hủy')run('UPDATE imeis SET order_id=NULL WHERE order_id=?',id);if(b.status==='Đã hủy')for(let i of q('SELECT * FROM order_items WHERE order_id=?',id)){run('UPDATE variants SET stock=stock+? WHERE id=?',i.qty,i.variant_id);run('INSERT INTO stock_log(variant_id,delta,reason) VALUES(?,?,?)',i.variant_id,i.qty,`Hủy đơn #${id}`)}run('UPDATE orders SET status=? WHERE id=?',b.status,id);run('INSERT INTO order_history(order_id,status) VALUES(?,?)',id,b.status);return {ok:true}})}
-if(p==='/api/reviews'&&m==='POST'){let u=need(req);if(!Number.isInteger(b.rating)||b.rating<1||b.rating>5||!String(b.comment||'').trim()||String(b.comment).length>1000)err('Đánh giá không hợp lệ');if(!one(`SELECT o.id FROM orders o JOIN order_items i ON i.order_id=o.id JOIN variants v ON v.id=i.variant_id WHERE o.user_id=? AND o.status='Hoàn thành' AND v.product_id=?`,u.id,b.product_id))err('Chỉ khách đã nhận sản phẩm mới được đánh giá');run('INSERT INTO reviews(user_id,product_id,rating,comment) VALUES(?,?,?,?) ON CONFLICT(user_id,product_id) DO UPDATE SET rating=excluded.rating,comment=excluded.comment',u.id,b.product_id,b.rating,b.comment);return {ok:true}}
-if(p.startsWith('/api/admin/')){let actor=need(req,true);if(p==='/api/admin/products'&&m==='GET')return products(true);if(p==='/api/admin/users'&&m==='GET')return q('SELECT id,name,email,role FROM users');if(p==='/api/admin/coupons'&&m==='GET')return q('SELECT * FROM coupons');if(p==='/api/admin/stock'&&m==='GET')return q('SELECT l.*,p.name,v.storage,v.color FROM stock_log l JOIN variants v ON v.id=l.variant_id JOIN products p ON p.id=v.product_id ORDER BY l.id DESC');if(p==='/api/admin/coupons'&&m==='POST'){if(!/^[A-Z0-9]{3,20}$/.test(b.code)||!Number.isInteger(b.percent)||b.percent<1||b.percent>50||!money(b.min_total))err('Mã hoặc giá trị không hợp lệ');run('INSERT INTO coupons VALUES(?,?,?,?) ON CONFLICT(code) DO UPDATE SET percent=excluded.percent,min_total=excluded.min_total,active=excluded.active',b.code,b.percent,b.min_total,b.active?1:0);return {ok:true}}if(p==='/api/admin/products'&&m==='POST'){if(!String(b.name||'').trim()||!String(b.brand||'').trim()||!String(b.description||'').trim())err('Thiếu tên, hãng hoặc mô tả');let fields=['name','brand','description','screen','chip','camera','battery','color','tag'];let vals=fields.map(k=>String(b[k]||''));if(!/^#[0-9a-f]{6}$/i.test(vals[7]))vals[7]='#9ba6bf';let id=b.id?Number(b.id):null;if(id){run('UPDATE products SET '+fields.map(k=>k+'=?').join(',')+',active=? WHERE id=?',...vals,b.active?1:0,id)}else id=Number(run('INSERT INTO products('+fields.join(',')+',active) VALUES(?,?,?,?,?,?,?,?,?,?)',...vals,b.active?1:0).lastInsertRowid);return {id}}if(p==='/api/admin/variants'&&m==='POST'){if(!money(b.price)||!b.price||!money(b.old_price)||b.old_price<b.price||!money(b.stock)||!b.storage||!b.color)err('Kiểm tra giá, tồn kho và biến thể');return tx(()=>{let id=b.id,old=0;if(id){let v=one('SELECT * FROM variants WHERE id=?',id);if(!v)err('Không tìm thấy biến thể');old=v.stock;if(b.stock<one('SELECT count(*) n FROM imeis WHERE variant_id=? AND order_id IS NULL',id).n)err('Tồn kho không thể thấp hơn số IMEI đang có');run('UPDATE variants SET storage=?,color=?,price=?,old_price=?,stock=? WHERE id=?',b.storage,b.color,b.price,b.old_price,b.stock,id)}else id=Number(run('INSERT INTO variants(product_id,storage,color,price,old_price,stock) VALUES(?,?,?,?,?,?)',b.product_id,b.storage,b.color,b.price,b.old_price,b.stock).lastInsertRowid);if(!b.id)run('UPDATE variants SET cost=CAST(price*0.78 AS INTEGER) WHERE id=?',id);if(b.stock!==old)run('INSERT INTO stock_log(variant_id,delta,reason) VALUES(?,?,?)',id,b.stock-old,'Điều chỉnh quản trị');return {id}})}}err('Không tìm thấy API',404)};
-const server=http.createServer(async(req,res)=>{try{const p=new URL(req.url,'http://localhost').pathname;if(p.startsWith('/api/')){let v=await api(req,res,p);if(req.method==='POST'&&!p.startsWith('/api/extra/')&&(p.startsWith('/api/admin/')||p.includes('/status')||p.startsWith('/api/tickets/'))){let actor=auth(req);if(actor?.role==='admin')run('INSERT INTO audit(user_id,action) VALUES(?,?)',actor.id,p);}res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});return res.end(JSON.stringify(v??null))}if(!['GET','HEAD'].includes(req.method))err('Không hỗ trợ',405);let file=path.resolve(root,'public',p==='/'?'index.html':'.'+p);if(!file.startsWith(path.join(root,'public')+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())err('Không tìm thấy',404);let ext=path.extname(file);res.writeHead(200,{'Content-Type':({'html':'text/html','css':'text/css','js':'text/javascript','svg':'image/svg+xml','jpg':'image/jpeg','jpeg':'image/jpeg','png':'image/png','webp':'image/webp','avif':'image/avif','json':'application/json'}[ext.slice(1)]||'application/octet-stream')+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(fs.readFileSync(file))}catch(e){if(!e.status)console.error(e);res.writeHead(e.status||500,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify({error:e.status?e.message:'Lỗi máy chủ'}))}});server.listen(Number(process.env.PORT)||3000,'127.0.0.1',()=>console.log('PhoneHub: http://localhost:'+(process.env.PORT||3000)));
+
+function sessionCookie(req, token, maxAge) {
+  return `ph=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${secureCookies || req.socket?.encrypted ? '; Secure' : ''}`;
+}
+
+function auth(req) {
+  const token = (req.headers.cookie || '').match(/(?:^|;\s*)ph=([a-f0-9]{64})(?:;|$)/)?.[1];
+  return token
+    ? one(
+        'SELECT u.id,u.name,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE token=$1 AND expires>$2',
+        token,
+        Date.now()
+      )
+    : null;
+}
+
+async function need(req, admin = false) {
+  const user = await auth(req);
+  if (!user) err('Vui lòng đăng nhập', 401);
+  if (admin && user.role !== 'admin') err('Không có quyền', 403);
+  return user;
+}
+
+async function login(req, res, id) {
+  const token = randomBytes(32).toString('hex');
+  await run('INSERT INTO sessions VALUES($1,$2,$3)', token, id, Date.now() + 7 * 86400000);
+  res.setHeader('Set-Cookie', sessionCookie(req, token, 604800));
+}
+
+async function body(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > 1_000_000) err('Dữ liệu quá lớn', 413);
+    chunks.push(chunk);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+  } catch {
+    err('JSON không hợp lệ');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) err('JSON không hợp lệ');
+  return parsed;
+}
+
+const money = (value) => Number.isSafeInteger(value) && value >= 0;
+const extra = advanced({ q, one, run, need, err });
+
+async function products(admin = false) {
+  const catalog = await q('SELECT * FROM products ' + (admin ? '' : 'WHERE active=1 ') + 'ORDER BY id');
+  const variants = await q('SELECT * FROM variants ORDER BY id');
+  const reviews = await q(
+    'SELECT r.product_id,r.rating,r.comment,r.created,u.name FROM reviews r JOIN users u ON r.user_id=u.id ORDER BY r.id'
+  );
+  return catalog.map((product) => ({
+    ...product,
+    variants: variants
+      .filter((variant) => variant.product_id === product.id)
+      .map(({ cost, ...variant }) => (admin ? { ...variant, cost } : variant)),
+    reviews: reviews
+      .filter((review) => review.product_id === product.id)
+      .map(({ product_id, ...review }) => review)
+  }));
+}
+
+async function orders(user) {
+  const filter = user.role === 'admin' ? '' : ' WHERE o.user_id=$1';
+  const params = filter ? [user.id] : [];
+  const rows = await q('SELECT o.* FROM orders o' + filter + ' ORDER BY o.id DESC', ...params);
+  const items = await q(
+    'SELECT i.* FROM order_items i JOIN orders o ON o.id=i.order_id' + filter + ' ORDER BY i.variant_id',
+    ...params
+  );
+  const history = await q(
+    'SELECT h.order_id,h.status,h.created FROM order_history h JOIN orders o ON o.id=h.order_id' +
+      filter +
+      ' ORDER BY h.id',
+    ...params
+  );
+  return rows.map((order) => ({
+    ...order,
+    items: items
+      .filter((item) => item.order_id === order.id)
+      .map(({ cost, ...item }) => (filter ? item : { ...item, cost })),
+    history: history.filter((event) => event.order_id === order.id).map(({ order_id, ...event }) => event)
+  }));
+}
+
+async function quote(b) {
+  if (!Array.isArray(b.items) || !b.items.length || b.items.length > 100)
+    err('Giỏ hàng trống hoặc không hợp lệ');
+  const seen = new Set();
+  for (const i of b.items) {
+    if (!Number.isInteger(i?.id) || !Number.isInteger(i.qty) || i.qty < 1 || i.qty > 20 || seen.has(i.id))
+      err('Số lượng không hợp lệ');
+    seen.add(i.id);
+  }
+  const variants = await q(
+    'SELECT v.*,p.name,p.active FROM variants v JOIN products p ON p.id=v.product_id WHERE v.id=ANY($1::int[])',
+    [...seen]
+  );
+  const byId = new Map(variants.map((variant) => [variant.id, variant]));
+  const items = b.items.map((i) => {
+    const v = byId.get(i.id);
+    if (!v || !v.active || v.stock < i.qty) err('Sản phẩm không đủ hàng');
+    return { ...v, qty: i.qty };
+  });
+  let subtotal = items.reduce((s, i) => s + i.price * i.qty, 0),
+    discount = 0;
+  if (b.coupon) {
+    if (
+      String(b.coupon).toUpperCase() === 'FLASH3' &&
+      Date.now() >= Number((await one("SELECT value FROM settings WHERE key='sale_end'")).value)
+    )
+      err('Flash Sale đã kết thúc');
+    let c = await one('SELECT * FROM coupons WHERE code=$1 AND active=1', String(b.coupon).toUpperCase());
+    if (!c || subtotal < c.min_total) err('Mã giảm giá không hợp lệ hoặc chưa đủ giá trị đơn');
+    discount = Math.floor((subtotal * c.percent) / 100);
+  }
+  let shipping = subtotal >= 5000000 ? 0 : 30000;
+  return { items, subtotal, discount, shipping, total: subtotal - discount + shipping };
+}
+const api = async (req, res, p, b) => {
+  let m = req.method;
+  if (p === '/api/contact/info' && m === 'GET')
+    return {
+      address: process.env.PH_CONTACT_ADDRESS || 'Khu vực Lạch Tray, Hải Phòng, Việt Nam',
+      phone: process.env.PH_CONTACT_PHONE || '0000 000 000',
+      email: process.env.PH_CONTACT_EMAIL || 'support@phonehub.example',
+      hours: process.env.PH_CONTACT_HOURS || '08:00 – 21:00, Thứ 2 – Chủ nhật',
+      mapQuery: process.env.PH_CONTACT_MAP || 'Lạch Tray, Hải Phòng, Việt Nam',
+      sample: process.env.PH_CONTACT_VERIFIED !== '1'
+    };
+  if (p === '/api/contact' && m === 'POST') {
+    const u = await auth(req),
+      name = String(b.name || '').trim(),
+      email = String(b.email || '')
+        .trim()
+        .toLowerCase(),
+      phone = String(b.phone || '').trim(),
+      topic = String(b.topic || ''),
+      message = String(b.message || '').trim();
+    if (
+      name.length < 2 ||
+      name.length > 100 ||
+      email.length > 150 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !/^\+?[0-9 ()-]{8,20}$/.test(phone) ||
+      phone.replace(/\D/g, '').length < 8 ||
+      !['Tư vấn sản phẩm', 'Đơn hàng', 'Bảo hành & đổi trả', 'Góp ý', 'Khác'].includes(topic) ||
+      message.length < 10 ||
+      message.length > 2000
+    )
+      err('Vui lòng kiểm tra thông tin liên hệ và nội dung (10–2000 ký tự).');
+    const token = randomBytes(16).toString('hex');
+    const id = (
+      await one(
+        'INSERT INTO contacts(user_id,lookup_token,name,email,phone,topic,message) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',
+        u?.id ?? null,
+        token,
+        name,
+        email,
+        phone,
+        topic,
+        message
+      )
+    ).id;
+    return { id, code: token };
+  }
+  if (p === '/api/contact/mine' && m === 'GET') {
+    const u = await need(req);
+    return await q(
+      'SELECT id,topic,message,status,reply,created,updated FROM contacts WHERE user_id=$1 ORDER BY id DESC',
+      u.id
+    );
+  }
+  if (p === '/api/contact/lookup' && m === 'POST') {
+    const code = String(b.code || '')
+      .trim()
+      .toLowerCase();
+    if (!/^[a-f0-9]{32}$/.test(code)) err('Mã tra cứu không hợp lệ');
+    const row = await one(
+      'SELECT id,topic,message,status,reply,created,updated FROM contacts WHERE lookup_token=$1',
+      code
+    );
+    if (!row) err('Không tìm thấy yêu cầu', 404);
+    return row;
+  }
+  if (p === '/api/admin/contacts' && m === 'GET') {
+    await need(req, true);
+    return await q(
+      'SELECT id,name,email,phone,topic,message,status,reply,created,updated FROM contacts ORDER BY id DESC'
+    );
+  }
+  if (/^\/api\/admin\/contacts\/\d+$/.test(p) && m === 'POST') {
+    await need(req, true);
+    const id = Number(p.split('/').at(-1)),
+      status = String(b.status || ''),
+      reply = String(b.reply || '').trim();
+    if (!(await one('SELECT id FROM contacts WHERE id=$1', id))) err('Không tìm thấy yêu cầu', 404);
+    if (
+      !['Mới', 'Đang xử lý', 'Đã giải quyết'].includes(status) ||
+      reply.length > 2000 ||
+      (status === 'Đã giải quyết' && !reply)
+    )
+      err('Kiểm tra trạng thái và nội dung phản hồi');
+    await run('UPDATE contacts SET status=$1,reply=$2,updated=DEFAULT WHERE id=$3', status, reply, id);
+    return { ok: true };
+  }
+  if (p.startsWith('/api/extra/')) {
+    let x = await extra(req, p, b, m);
+    if (x === undefined) err('Không tìm thấy API', 404);
+    return x;
+  }
+  if (p === '/api/profile' && m === 'POST') {
+    let u = await need(req),
+      name = String(b.name || '').trim();
+    if (!name || name.length > 100) err('Họ tên không hợp lệ');
+    await run('UPDATE users SET name=$1 WHERE id=$2', name, u.id);
+    return { ok: true };
+  }
+  if (p === '/api/password' && m === 'POST') {
+    let u = await need(req),
+      row = await one('SELECT password FROM users WHERE id=$1', u.id);
+    if (typeof b.current !== 'string' || !match(b.current, row.password)) err('Mật khẩu hiện tại không đúng');
+    if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 128)
+      err('Mật khẩu mới từ 8–128 ký tự');
+    await run('UPDATE users SET password=$1 WHERE id=$2', hash(b.password), u.id);
+    return { ok: true };
+  }
+  if (p === '/api/tickets' && m === 'GET') {
+    let u = await need(req);
+    return await q(
+      'SELECT t.*,u.name FROM tickets t JOIN users u ON u.id=t.user_id ' +
+        (u.role === 'admin' ? '' : 'WHERE t.user_id=$1 ') +
+        'ORDER BY t.id DESC',
+      ...(u.role === 'admin' ? [] : [u.id])
+    );
+  }
+  if (p === '/api/tickets' && m === 'POST') {
+    let u = await need(req),
+      kind = String(b.kind || ''),
+      subject = String(b.subject || '').trim(),
+      message = String(b.message || '').trim(),
+      id = Number(b.order_id) || null;
+    if (
+      !['Tư vấn', 'Đơn hàng', 'Bảo hành', 'Đổi trả'].includes(kind) ||
+      !subject ||
+      subject.length > 120 ||
+      message.length < 5 ||
+      message.length > 2000
+    )
+      err('Kiểm tra nội dung yêu cầu');
+    let o = id ? await one('SELECT * FROM orders WHERE id=$1 AND user_id=$2', id, u.id) : null;
+    if (id && !o) err('Đơn hàng không hợp lệ');
+    if (['Bảo hành', 'Đổi trả'].includes(kind) && o?.status !== 'Hoàn thành')
+      err('Chọn đơn hàng đã hoàn thành');
+    return {
+      id: (
+        await one(
+          'INSERT INTO tickets(user_id,order_id,kind,subject,message) VALUES($1,$2,$3,$4,$5) RETURNING id',
+          u.id,
+          id,
+          kind,
+          subject,
+          message
+        )
+      ).id
+    };
+  }
+  if (/^\/api\/tickets\/\d+$/.test(p) && m === 'POST') {
+    await need(req, true);
+    let id = Number(p.split('/').at(-1)),
+      reply = String(b.reply || '').trim();
+    if (
+      !['Mới', 'Đang xử lý', 'Đã giải quyết'].includes(b.status) ||
+      !reply ||
+      reply.length > 2000 ||
+      !(await one('SELECT id FROM tickets WHERE id=$1', id))
+    )
+      err('Kiểm tra phản hồi');
+    await run('UPDATE tickets SET status=$1,reply=$2 WHERE id=$3', b.status, reply, id);
+    return { ok: true };
+  }
+  if (p === '/api/products' && m === 'GET') return products();
+  if (p === '/api/me' && m === 'GET') return await auth(req);
+  if (p === '/api/register' && m === 'POST') {
+    let { name, email, password } = b;
+    email = String(email || '')
+      .trim()
+      .toLowerCase();
+    if (
+      !String(name || '').trim() ||
+      String(name).trim().length > 100 ||
+      !validEmail(email) ||
+      typeof password !== 'string' ||
+      password.length < 8 ||
+      password.length > 128
+    )
+      err('Nhập họ tên, email và mật khẩu từ 8–128 ký tự');
+    if (await one('SELECT id FROM users WHERE email=$1', email)) err('Email đã tồn tại');
+    let id = (
+      await one(
+        'INSERT INTO users(name,email,password) VALUES($1,$2,$3) RETURNING id',
+        String(name).trim(),
+        email,
+        hash(password)
+      )
+    ).id;
+    await login(req, res, id);
+    return { ok: true };
+  }
+  if (p === '/api/login' && m === 'POST') {
+    let u = await one(
+      'SELECT * FROM users WHERE email=$1',
+      String(b.email || '')
+        .trim()
+        .toLowerCase()
+    );
+    if (!u || typeof b.password !== 'string' || !match(b.password, u.password))
+      err('Email hoặc mật khẩu không đúng', 401);
+    await login(req, res, u.id);
+    return { ok: true };
+  }
+  if (p === '/api/logout' && m === 'POST') {
+    let t = (req.headers.cookie || '').match(/(?:^|;\s*)ph=([a-f0-9]+)/)?.[1];
+    if (t) await run('DELETE FROM sessions WHERE token=$1', t);
+    res.setHeader('Set-Cookie', sessionCookie(req, '', 0));
+    return { ok: true };
+  }
+  if (p === '/api/quote' && m === 'POST') {
+    let x = await quote(b);
+    return { ...x, items: x.items.map(({ cost, ...rest }) => rest) };
+  }
+  if (p === '/api/orders' && m === 'GET') return orders(await need(req));
+  if (p === '/api/orders' && m === 'POST') {
+    let u = await need(req);
+    if (
+      !String(b.name || '').trim() ||
+      !/^0\d{9}$/.test(b.phone || '') ||
+      String(b.address || '').trim().length < 8 ||
+      !['COD', 'Chuyển khoản mô phỏng'].includes(b.payment)
+    )
+      err('Kiểm tra họ tên, số điện thoại và địa chỉ');
+    let x = await quote(b),
+      id = (
+        await one(
+          'INSERT INTO orders(user_id,name,phone,address,payment,subtotal,discount,shipping,total) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',
+          u.id,
+          b.name,
+          b.phone,
+          b.address,
+          b.payment,
+          x.subtotal,
+          x.discount,
+          x.shipping,
+          x.total
+        )
+      ).id;
+    for (let i of x.items) {
+      await run(
+        'INSERT INTO order_items(order_id,variant_id,product_name,variant_name,price,qty,cost) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        id,
+        i.id,
+        i.name,
+        `${i.storage} / ${i.color}`,
+        i.price,
+        i.qty,
+        i.cost
+      );
+      for (let unit of await q(
+        'SELECT code FROM imeis WHERE variant_id=$1 AND order_id IS NULL ORDER BY code LIMIT $2',
+        i.id,
+        Math.max(
+          0,
+          i.qty -
+            (i.stock -
+              (await one('SELECT count(*) n FROM imeis WHERE variant_id=$1 AND order_id IS NULL', i.id)).n)
+        )
+      ))
+        await run('UPDATE imeis SET order_id=$1 WHERE code=$2', id, unit.code);
+      await run('UPDATE variants SET stock=stock-$1 WHERE id=$2', i.qty, i.id);
+      await run(
+        'INSERT INTO stock_log(variant_id,delta,reason) VALUES($1,$2,$3)',
+        i.id,
+        -i.qty,
+        `Đơn #${id}`
+      );
+    }
+    await run('INSERT INTO order_history(order_id,status) VALUES($1,$2)', id, 'Chờ xác nhận');
+    return { id, total: x.total };
+  }
+  if (/^\/api\/orders\/\d+\/status$/.test(p) && m === 'POST') {
+    let u = await need(req),
+      id = Number(p.split('/')[3]);
+    let o = await one('SELECT * FROM orders WHERE id=$1', id);
+    if (!o || (u.role !== 'admin' && o.user_id !== u.id)) err('Không tìm thấy đơn', 404);
+    let next = {
+      'Chờ xác nhận': ['Đã xác nhận', 'Đã hủy'],
+      'Đã xác nhận': ['Đang giao', 'Đã hủy'],
+      'Đang giao': ['Hoàn thành'],
+      'Hoàn thành': [],
+      'Đã hủy': []
+    };
+    if (
+      !next[o.status].includes(b.status) ||
+      (u.role !== 'admin' && (o.status !== 'Chờ xác nhận' || b.status !== 'Đã hủy'))
+    )
+      err('Không thể chuyển trạng thái');
+    if (b.status === 'Đã hủy') await run('UPDATE imeis SET order_id=NULL WHERE order_id=$1', id);
+    if (b.status === 'Đã hủy')
+      for (let i of await q('SELECT * FROM order_items WHERE order_id=$1', id)) {
+        await run('UPDATE variants SET stock=stock+$1 WHERE id=$2', i.qty, i.variant_id);
+        await run(
+          'INSERT INTO stock_log(variant_id,delta,reason) VALUES($1,$2,$3)',
+          i.variant_id,
+          i.qty,
+          `Hủy đơn #${id}`
+        );
+      }
+    await run('UPDATE orders SET status=$1 WHERE id=$2', b.status, id);
+    await run('INSERT INTO order_history(order_id,status) VALUES($1,$2)', id, b.status);
+    return { ok: true };
+  }
+  if (p === '/api/reviews' && m === 'POST') {
+    let u = await need(req);
+    if (
+      !Number.isInteger(b.rating) ||
+      b.rating < 1 ||
+      b.rating > 5 ||
+      !String(b.comment || '').trim() ||
+      String(b.comment).length > 1000
+    )
+      err('Đánh giá không hợp lệ');
+    if (
+      !(await one(
+        `SELECT o.id FROM orders o JOIN order_items i ON i.order_id=o.id JOIN variants v ON v.id=i.variant_id WHERE o.user_id=$1 AND o.status='Hoàn thành' AND v.product_id=$2`,
+        u.id,
+        b.product_id
+      ))
+    )
+      err('Chỉ khách đã nhận sản phẩm mới được đánh giá');
+    await run(
+      'INSERT INTO reviews(user_id,product_id,rating,comment) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,product_id) DO UPDATE SET rating=excluded.rating,comment=excluded.comment',
+      u.id,
+      b.product_id,
+      b.rating,
+      b.comment
+    );
+    return { ok: true };
+  }
+  if (p.startsWith('/api/admin/')) {
+    await need(req, true);
+    if (p === '/api/admin/products' && m === 'GET') return products(true);
+    if (p === '/api/admin/users' && m === 'GET') return await q('SELECT id,name,email,role FROM users');
+    if (p === '/api/admin/coupons' && m === 'GET') return await q('SELECT * FROM coupons');
+    if (p === '/api/admin/stock' && m === 'GET')
+      return await q(
+        'SELECT l.*,p.name,v.storage,v.color FROM stock_log l JOIN variants v ON v.id=l.variant_id JOIN products p ON p.id=v.product_id ORDER BY l.id DESC'
+      );
+    if (p === '/api/admin/coupons' && m === 'POST') {
+      if (
+        !/^[A-Z0-9]{3,20}$/.test(b.code) ||
+        !Number.isInteger(b.percent) ||
+        b.percent < 1 ||
+        b.percent > 50 ||
+        !money(b.min_total)
+      )
+        err('Mã hoặc giá trị không hợp lệ');
+      await run(
+        'INSERT INTO coupons VALUES($1,$2,$3,$4) ON CONFLICT(code) DO UPDATE SET percent=excluded.percent,min_total=excluded.min_total,active=excluded.active',
+        b.code,
+        b.percent,
+        b.min_total,
+        b.active ? 1 : 0
+      );
+      return { ok: true };
+    }
+    if (p === '/api/admin/products' && m === 'POST') {
+      if (
+        !String(b.name || '').trim() ||
+        !String(b.brand || '').trim() ||
+        !String(b.description || '').trim()
+      )
+        err('Thiếu tên, hãng hoặc mô tả');
+      let fields = ['name', 'brand', 'description', 'screen', 'chip', 'camera', 'battery', 'color', 'tag'];
+      let vals = fields.map((k) => String(b[k] || ''));
+      if (!/^#[0-9a-f]{6}$/i.test(vals[7])) vals[7] = '#9ba6bf';
+      let id = b.id ? Number(b.id) : null;
+      if (id) {
+        await run(
+          'UPDATE products SET ' +
+            fields.map((key, index) => key + '=$' + (index + 1)).join(',') +
+            ',active=$10 WHERE id=$11',
+          ...vals,
+          b.active ? 1 : 0,
+          id
+        );
+      } else
+        id = (
+          await one(
+            'INSERT INTO products(' +
+              fields.join(',') +
+              ',active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id',
+            ...vals,
+            b.active ? 1 : 0
+          )
+        ).id;
+      return { id };
+    }
+    if (p === '/api/admin/variants' && m === 'POST') {
+      if (
+        !money(b.price) ||
+        !b.price ||
+        !money(b.old_price) ||
+        b.old_price < b.price ||
+        !money(b.stock) ||
+        !b.storage ||
+        !b.color
+      )
+        err('Kiểm tra giá, tồn kho và biến thể');
+      let id = b.id,
+        old = 0;
+      if (id) {
+        let v = await one('SELECT * FROM variants WHERE id=$1', id);
+        if (!v) err('Không tìm thấy biến thể');
+        old = v.stock;
+        if (
+          b.stock < (await one('SELECT count(*) n FROM imeis WHERE variant_id=$1 AND order_id IS NULL', id)).n
+        )
+          err('Tồn kho không thể thấp hơn số IMEI đang có');
+        await run(
+          'UPDATE variants SET storage=$1,color=$2,price=$3,old_price=$4,stock=$5 WHERE id=$6',
+          b.storage,
+          b.color,
+          b.price,
+          b.old_price,
+          b.stock,
+          id
+        );
+      } else
+        id = (
+          await one(
+            'INSERT INTO variants(product_id,storage,color,price,old_price,stock) VALUES($1,$2,$3,$4,$5,$6) RETURNING id',
+            b.product_id,
+            b.storage,
+            b.color,
+            b.price,
+            b.old_price,
+            b.stock
+          )
+        ).id;
+      if (!b.id) await run('UPDATE variants SET cost=floor(price*0.78) WHERE id=$1', id);
+      if (b.stock !== old)
+        await run(
+          'INSERT INTO stock_log(variant_id,delta,reason) VALUES($1,$2,$3)',
+          id,
+          b.stock - old,
+          'Điều chỉnh quản trị'
+        );
+      return { id };
+    }
+  }
+  err('Không tìm thấy API', 404);
+};
+
+app.use(async (req, res, next) => {
+  const p = new URL(req.url, 'http://localhost').pathname;
+  if (!p.startsWith('/api/')) return next();
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  try {
+    const b = req.method === 'POST' ? await body(req) : {};
+    const execute = async () => {
+      const value = await api(req, res, p, b);
+      if (
+        req.method === 'POST' &&
+        !p.startsWith('/api/extra/') &&
+        (p.startsWith('/api/admin/') || p.includes('/status') || p.startsWith('/api/tickets/'))
+      ) {
+        const actor = await auth(req);
+        if (actor?.role === 'admin')
+          await run('INSERT INTO audit(user_id,action) VALUES($1,$2)', actor.id, p);
+      }
+      return value;
+    };
+    const usesOwnTransaction = p === '/api/extra/reset-request' || p === '/api/extra/reset-confirm';
+    const value =
+      req.method === 'POST' && p !== '/api/quote' && p !== '/api/contact/lookup' && !usesOwnTransaction
+        ? await tx(execute)
+        : await execute();
+    res.json(value ?? null);
+  } catch (error) {
+    res.removeHeader('Set-Cookie');
+    if (!error.status) console.error('PhoneHub API error', error.code ?? error.name);
+    const invalid = ['22001', '22003', '22P02', '23503', '23505', '23514'].includes(error.code);
+    res.status(error.status || (invalid ? 400 : 500)).json({
+      error: error.status ? error.message : invalid ? 'Dữ liệu không hợp lệ' : 'Lỗi máy chủ'
+    });
+  }
+});
+
+app.use(
+  express.static(fileURLToPath(new URL('./public/', import.meta.url)), {
+    setHeaders(res) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    }
+  })
+);
+export default app;

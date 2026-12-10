@@ -5,7 +5,8 @@
             "type": "node",
             "request": "launch",
             "name": "Chạy PhoneHub",
-            "program": "${workspaceFolder}/server.js",
+            "program": "${workspaceFolder}/start.js",
+            "runtimeArgs": ["--env-file-if-exists=.env"],
             "cwd": "${workspaceFolder}",
             "console": "integratedTerminal",
             "serverReadyAction": {

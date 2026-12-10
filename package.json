@@ -4,14 +4,24 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
-    "test": "node --test test.js test-extra.js test-final.js",
+    "start": "node --env-file-if-exists=.env start.js",
+    "dev": "node --env-file-if-exists=.env --watch start.js",
+    "test": "node --test test.js test-extra.js test-final.js test-postgres.js",
+    "db:init": "node --env-file-if-exists=.env database-setup.js init",
+    "db:import-sqlite": "node --env-file-if-exists=.env database-setup.js import-sqlite",
     "images": "node image-workflow.js",
     "images:local": "node photo-library.js",
     "images:check": "node photo-library.js --strict"
   },
   "engines": {
-    "node": ">=22.13.0"
+    "node": "24.x"
+  },
+  "dependencies": {
+    "@vercel/functions": "^3.12.3",
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "embedded-postgres": "^19.0.0-beta.20"
   }
 }

@@ -101,6 +101,14 @@ Nếu lưu cấu hình demo trong `.env.demo.local` để giữ riêng với `.e
 
 Để hiển thị ba tài khoản trên website chính, đặt `PH_MAIN_DEMO_ACCOUNTS=1` cùng URL pooled demo và ba biến mật khẩu demo trên project Vercel chính. Giữ `DATABASE_URL` của dữ liệu thật và để `PH_PUBLIC_DEMO=0` hoặc không khai báo. Đăng nhập bằng tài khoản demo sẽ chuyển sang cơ sở dữ liệu demo ngay trên cùng tên miền. Phiên đăng nhập và giỏ hàng được lưu riêng theo môi trường. Đăng xuất để quay lại cửa hàng chính.
 
+## 7. Chatbot Tư vấn AI
+
+Chatbot đọc sản phẩm, giá, tồn kho và ưu đãi từ Neon của phiên hiện tại. Lịch sử được lưu trong trình duyệt, tách giữa bản chính, bản demo và tài khoản. Người dùng có thể xóa lịch sử ngay trong cửa sổ tư vấn.
+
+- Với PostgreSQL đã tồn tại, chạy `npm.cmd run db:migrate-advisor` trước khi triển khai. Lệnh chuẩn bị bảng đếm lượt trên các cơ sở dữ liệu chính và demo đã cấu hình, đồng thời kiểm tra đúng môi trường trước khi cập nhật.
+- Để bật AI, thêm `OPENAI_API_KEY` vào biến môi trường server, hoặc Vercel Production. `OPENAI_MODEL` mặc định là `gpt-4.1-mini`. Khi bật AI, backend gửi câu hỏi, tối đa ba câu hỏi gần đây và thông tin sản phẩm công khai tới OpenAI với `store: false`. API key chỉ được dùng ở backend. [OpenAI API Quickstart](https://developers.openai.com/api/docs/quickstart)
+- Khi thiếu key, AI tạm lỗi hoặc chạm hạn mức AI, chatbot ghi rõ và tư vấn theo danh mục. Mỗi IP có tối đa 15 lượt trong một khoảng 10 phút; mỗi cơ sở dữ liệu có tối đa 120 lượt gọi AI trong một khoảng một giờ.
+
 ## Cấu trúc
 
 - `server.js` cung cấp Express app cho Vercel. `start.js` chạy máy chủ cục bộ.

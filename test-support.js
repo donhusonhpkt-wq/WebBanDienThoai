@@ -89,6 +89,7 @@ export async function testDatabase(t, options = {}) {
     PH_RESET_FROM: '',
     PH_RESET_SECRET: '',
     PH_RESET_LOG: options.resetLog ? '1' : '0',
+    OPENAI_API_KEY: '',
     PORT: String(await freePort())
   };
   function launch(args, overrides) {

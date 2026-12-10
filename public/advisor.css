@@ -1,0 +1,147 @@
+.advisor {
+  --advisor-ink: #11233e;
+  --advisor-blue: #1755c8;
+  --advisor-line: #dce6f3;
+  position: fixed;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  z-index: 120;
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+}
+.advisor [hidden] { display: none !important; }
+.advisor-launcher, .advisor-send {
+  background: linear-gradient(135deg, #1755c8, #183e9a);
+  color: #fff;
+  border: 1px solid #1349ad;
+}
+.advisor-launcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 50px;
+  padding: 10px 17px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 750;
+  box-shadow: 0 10px 25px #143e8c46;
+  transition: transform .18s ease, background .18s ease;
+}
+.advisor-launcher:hover { transform: translateY(-2px); background: #164bbb; }
+.advisor-launcher svg { width: 22px; height: 22px; }
+.advisor-panel {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  width: min(403px, calc(100vw - 38px));
+  height: min(590px, calc(100dvh - 109px));
+  min-height: min(340px, calc(100dvh - 109px));
+  overflow: hidden;
+  color: var(--advisor-ink);
+  background: #fff;
+  border: 1px solid var(--advisor-line);
+  border-radius: 17px;
+  box-shadow: 0 20px 60px #0c244441, 0 2px 8px #15335014;
+  animation: advisor-open .22s ease-out;
+}
+@keyframes advisor-open {
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.advisor-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px;
+  color: white;
+  background: linear-gradient(106deg, #102f7b, #1857c7 63%, #1c64cd);
+}
+.advisor-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  height: 36px;
+  border: 1px solid #ffffff4d;
+  border-radius: 12px;
+  background: #ffffff20;
+}
+.advisor-heading { flex: 1; min-width: 0; }
+.advisor-heading h2 { margin: 0 0 2px; color: white; font-size: 15px; line-height: 1.25; }
+.advisor-online { display: flex; align-items: center; gap: 5px; color: #e1f2ff; font-size: 11px; }
+.advisor-online i { width: 7px; height: 7px; border-radius: 50%; background: #8edabd; }
+.advisor-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 36px;
+  padding: 0;
+  color: white;
+  background: transparent;
+  border-radius: 8px;
+}
+.advisor-icon:hover { background: #ffffff2b; }
+.advisor-icon svg { width: 16px; height: 16px; }
+.advisor-mode { padding: 7px 13px; background: #eaf3ff; color: #1b4d9b; font-weight: 650; font-size: 11px; }
+.advisor-messages { display: grid; align-content: start; gap: 13px; overflow: auto; padding: 14px; overscroll-behavior: contain; background: #f8fafd; }
+.advisor-message { display: grid; justify-items: start; gap: 6px; min-width: 0; }
+.advisor-message--user { justify-items: end; }
+.advisor-bubble {
+  max-width: 94%;
+  padding: 9px 11px;
+  border: 1px solid var(--advisor-line);
+  border-radius: 12px 12px 12px 3px;
+  background: #fff;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.48;
+}
+.advisor-message--user .advisor-bubble { border-color: #1b55bc; border-radius: 12px 12px 3px 12px; background: #1b55bc; color: #fff; }
+.advisor-product-list { display: grid; gap: 6px; width: 100%; }
+.advisor-product {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 9px;
+  padding: 8px;
+  border: 1px solid var(--advisor-line);
+  border-radius: 10px;
+  background: white;
+}
+.advisor-product-image { display: grid; place-items: center; align-self: start; min-height: 57px; border-radius: 6px; background: #eef4fa; overflow: hidden; }
+.advisor-product-image .phone-art, .advisor-product-image img { width: 100%; height: 58px; object-fit: contain; }
+.advisor-product-facts { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 6px; min-width: 0; }
+.advisor-product-facts strong, .advisor-product-facts small:first-of-type { grid-column: 1/-1; overflow-wrap: anywhere; }
+.advisor-product-facts strong { font-size: 12px; }
+.advisor-product-facts small, .advisor-snapshot { color: #53677e; font-size: 10px; }
+.advisor-product-facts .advisor-in-stock { color: #17614a; }
+.advisor-product-facts b { color: #a42636; font-size: 12px; }
+.advisor-product-link { grid-column: 1/-1; justify-self: start; color: #144ba8; font-size: 12px; font-weight: 700; padding-top: 2px; }
+.advisor-links, .advisor-prompts { display: flex; flex-wrap: wrap; gap: 4px 7px; }
+.advisor-prompts { padding: 8px 12px; border-top: 1px solid var(--advisor-line); }
+.advisor-links a, .advisor-prompts button {
+  padding: 5px 8px;
+  border: 1px solid #d5e4f9;
+  border-radius: 999px;
+  background: #edf4ff;
+  color: #184493;
+  font-size: 11px;
+  font-weight: 650;
+}
+.advisor-links a:hover, .advisor-prompts button:hover { background: #e0edff; }
+.advisor-typing { margin: 0; color: #465c77; font-size: 12px; animation: advisor-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes advisor-pulse { to { opacity: .55; } }
+.advisor form.advisor-form { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; margin: 0; padding: 9px 11px; border-top: 1px solid var(--advisor-line); }
+.advisor-form textarea { display: block; min-height: 40px; max-height: 86px; resize: vertical; padding: 10px 8px; font-size: 13px; border-color: #cbd9ea; }
+.advisor-send { display: grid; place-items: center; width: 42px; height: 40px; padding: 0; border-radius: 8px; }
+.advisor-send:disabled { opacity: .58; }
+.advisor button:focus-visible, .advisor a:focus-visible { outline: 2px solid #3987ec; outline-offset: 2px; }
+@media (max-width: 720px) {
+  .advisor { right: max(12px, env(safe-area-inset-right)); bottom: calc(66px + env(safe-area-inset-bottom)); }
+  .advisor-panel { width: min(403px, calc(100vw - 24px)); height: min(565px, calc(100dvh - 139px)); min-height: 0; }
+  .advisor-form textarea { font-size: 16px; }
+  .advisor-launcher { min-height: 44px; padding: 8px 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .advisor-panel, .advisor-typing { animation: none; }
+  .advisor-launcher { transition: none; }
+}

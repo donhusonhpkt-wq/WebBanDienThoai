@@ -4,6 +4,7 @@ import { closeDatabase, configureDatabase, one, run, standaloneDemo, tx } from '
 import { seedDatabase } from './seed.js';
 import { accountConfig, disabledPassword, hashPassword, matchesPassword } from './passwords.js';
 import { configuredDemoAccounts, demoMarker } from './public-demo.js';
+import { installAdvisorStorage } from './advisor-storage.js';
 
 // Parents precede their dependent tables. Sessions and recovery codes are intentionally omitted.
 const tables = [
@@ -50,10 +51,12 @@ async function initialize() {
       throw new Error('Cơ sở dữ liệu này dành riêng cho demo.');
     }
     if (await one("SELECT value FROM settings WHERE key IN ('phonehub_seed_v1','sqlite_import_v1')")) {
+      await installAdvisorStorage();
       return 'Cơ sở dữ liệu PhoneHub đã được thiết lập.';
     }
     await requireEmpty();
     await seedDatabase();
+    await installAdvisorStorage();
     await run("INSERT INTO settings VALUES('phonehub_seed_v1','1')");
     return 'Đã khởi tạo dữ liệu mẫu và tài khoản quản trị.';
   });
@@ -64,6 +67,7 @@ async function initializePublicDemo() {
   return tx(async () => {
     await run(await readFile(schema, 'utf8'));
     if (await one('SELECT value FROM settings WHERE key=$1', demoMarker)) {
+      await installAdvisorStorage();
       for (const { email, password, role } of accounts) {
         const stored = await one('SELECT id,role,password FROM users WHERE email=$1', email);
         if (stored?.role !== role) throw new Error('Vai trò tài khoản demo không hợp lệ.');
@@ -76,6 +80,7 @@ async function initializePublicDemo() {
     await requireEmpty();
     process.env.PH_DEMO = '1';
     await seedDatabase(accounts.map(({ password, ...account }) => ({ ...account, hash: hashPassword(password) })));
+    await installAdvisorStorage();
     const limits = await one('SELECT (SELECT max(id) FROM users) AS "lastUserId", (SELECT max(id) FROM orders) AS "lastOrderId"');
     await run('INSERT INTO settings VALUES($1,$2)', demoMarker, JSON.stringify(limits));
     return 'Đã tạo dữ liệu giả lập và ba tài khoản trải nghiệm.';
@@ -105,6 +110,7 @@ async function importDatabase(sourcePath) {
     return await tx(async () => {
       await run(await readFile(schema, 'utf8'));
       if (await one("SELECT value FROM settings WHERE key='sqlite_import_v1'")) {
+        await installAdvisorStorage();
         return 'Dữ liệu SQLite đã được nhập trước đó.';
       }
       await requireEmpty();
@@ -148,6 +154,7 @@ async function importDatabase(sourcePath) {
         String(Date.now() + 7 * 86400000)
       );
       await run("INSERT INTO settings VALUES('sqlite_import_v1','1')");
+      await installAdvisorStorage();
       return 'Đã nhập SQLite. Số bản ghi nguồn: ' + JSON.stringify(counts);
     });
   } finally {

@@ -6,10 +6,11 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env start.js",
     "dev": "node --env-file-if-exists=.env --watch start.js",
-    "test": "node --test test.js test-extra.js test-final.js test-postgres.js test-demo.js",
+    "test": "node --test --test-concurrency=2 test.js test-extra.js test-final.js test-postgres.js test-demo.js test-advisor.js",
     "db:init": "node --env-file-if-exists=.env database-setup.js init",
     "db:init-demo": "node --env-file-if-exists=.env database-setup.js init-demo",
     "db:import-sqlite": "node --env-file-if-exists=.env database-setup.js import-sqlite",
+    "db:migrate-advisor": "node --env-file-if-exists=.env --env-file-if-exists=.env.demo.local advisor-migrate.js",
     "images": "node image-workflow.js",
     "images:local": "node photo-library.js",
     "images:check": "node photo-library.js --strict"

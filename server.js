@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { isDemoDatabase, q, one, run, standaloneDemo, tx, withDatabaseMode } from './db.js';
 import { hashPassword as hash, matchesPassword as match, validEmail } from './passwords.js';
 import { advanced } from './advanced.js';
+import { advisorMode, answerAdvisor } from './advisor.js';
 import {
   isDemoEmail, mainDemoAccounts, requireDatabaseMode, showDemoAccounts, verifiedDemoCredentials
 } from './public-demo.js';
@@ -153,6 +154,8 @@ async function quote(b) {
 }
 const api = async (req, res, p, b) => {
   let m = req.method;
+  if (p === '/api/advisor/status' && m === 'GET') return advisorMode();
+  if (p === '/api/advisor' && m === 'POST') return answerAdvisor(req, res, b);
   if (p === '/api/demo/accounts' && m === 'GET') {
     if (!showDemoAccounts) err('Không tìm thấy API', 404);
     try {
@@ -639,7 +642,7 @@ async function handleApi(req, res, p, b) {
     }
     return value;
   };
-  const usesOwnTransaction = p === '/api/extra/reset-request' || p === '/api/extra/reset-confirm';
+  const usesOwnTransaction = p === '/api/extra/reset-request' || p === '/api/extra/reset-confirm' || p === '/api/advisor';
   const value =
     req.method === 'POST' && p !== '/api/quote' && p !== '/api/contact/lookup' && !usesOwnTransaction
       ? await tx(execute)
